@@ -264,6 +264,9 @@ body.cat-mode header.wood,body.cat-mode main>section:not(.cat-page):not(#order){
 .mock-wa{position:absolute;left:35.2%;top:72%;width:37%;height:13%;border-radius:40px;transition:box-shadow .2s,background .2s}
 .mock-wa:hover,.mock-wa:focus-visible{background:rgba(255,255,255,.12);box-shadow:0 0 0 3px rgba(255,255,255,.75),0 0 18px rgba(255,255,255,.5);outline:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header.wood{padding-bottom:clamp(140px,15vw,200px)}
+header.wood::after{bottom:0;z-index:0}
+header .wrap{position:relative;z-index:1}
 /* Footer */
 footer{padding-block:3rem;text-align:center}
 footer .logo{font-size:3.4rem;color:var(--parch)}
