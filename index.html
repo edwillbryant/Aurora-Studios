@@ -297,6 +297,12 @@ footer p{color:var(--cream-text);margin:.4rem 0}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}}
 </style>
 <style>.btn.xmas-link{background:#7a1f2b;box-shadow:0 3px 0 #5e1520,0 8px 18px rgba(0,0,0,.3);color:#fff}.xmas-inline{color:inherit;font-weight:600}</style>
+<script>
+// Count the category pages (#sublimation etc.) as their own pages in GoatCounter
+window.goatcounter={path:function(p){return location.pathname+(location.hash||'')}};
+window.addEventListener('hashchange',function(){if(window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:location.pathname+location.hash})});
+</script>
+<script data-goatcounter="https://aurorastudios.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 <body>
 
