@@ -12,7 +12,7 @@ service separately. Run it after every change to index.html:
 import re, datetime, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SITE = "https://aurorastudiosgifts.netlify.app"
+SITE = "https://aurorastudiosvaal.co.za"
 
 PAGES = {
     # section id in index.html: (url slug, page title, meta description, service name, h1)
