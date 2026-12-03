@@ -5,7 +5,7 @@ Live site for Aurora Studios, personalised gifts made in Vanderbijlpark, South A
 - `index.html`: main site
 - `img/`: images, including the WhatsApp link-preview pictures (`share-*.jpg`)
 
-Live site: https://aurorastudiosvaal.co.za (also https://aurorastudiosgifts.netlify.app) (Netlify, deploys automatically from `main`). Planned domain: aurorastudios.co.za. Orders: WhatsApp 084 988 2977.
+Live site: https://aurorastudiosvaal.co.za (Netlify, deploys automatically from `main`; https://aurorastudiosgifts.netlify.app also still works). Orders: WhatsApp 084 988 2977.
 
 ## Editing the site (important)
 
