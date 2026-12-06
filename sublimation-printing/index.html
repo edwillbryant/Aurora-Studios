@@ -135,7 +135,7 @@ h2.script{font-size:clamp(2.6rem,6vw,3.8rem);text-align:center}
 .hero-photo .pin{position:absolute;top:-12px;left:50%;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#d24a55,var(--wine-deep));box-shadow:0 3px 5px rgba(0,0,0,.5)}
 
 /* Services */
-.services{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4rem;margin-top:2.5rem}
+.services{display:grid;grid-template-columns:repeat(5,1fr);gap:1.4rem;margin-top:2.5rem}
 .svc{text-align:center;display:flex;flex-direction:column;align-items:center;gap:.7rem}
 .medal{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;
   border:3px dashed rgba(122,31,43,.35);outline:6px solid var(--parch);outline-offset:-2px}
@@ -307,6 +307,8 @@ header .wrap{position:relative;z-index:1}
 .hero-mock .mock-btn svg{width:1.3em;height:1.3em}
 .services{align-items:stretch}
 .svc>.svc-btn{margin-top:auto}
+@media (min-width:901px) and (max-width:1100px){.medal{width:150px;height:150px}}
+@media (max-width:900px){.svc:last-child:nth-child(odd){grid-column:1/-1}}
 footer a.email{color:inherit;font-weight:600;text-underline-offset:3px}
 /* Footer */
 footer{padding-block:3rem;text-align:center}
@@ -385,7 +387,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <div class="card-foot"><div class="price">From R30</div><a class="wa-box" href="https://wa.me/27849882977?text=Hi%20Aurora%20Studios%2C%20I%27d%20like%20to%20order%3A%20Photo%20ornaments" target="_blank" rel="noopener" aria-label="Order Photo ornaments on WhatsApp"><svg><use href="#wa"/></svg>Order</a></div>
         </article>
       </div>
-      <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/3d-printing/">3D printing</a></nav>
+      <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/3d-printing/">3D printing</a><a class="svc-btn" href="/uv-dtf-printing/">UV DTF printing</a></nav>
     </div>
   </section>
   <section class="wood on-wood" id="order">
@@ -419,7 +421,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
     <p>WhatsApp <span class="number" id="num">084 988 2977</span><button class="copy" id="copy" type="button">Copy</button></p>
     <p>Email <a class="email" href="mailto:aurorastudios74@gmail.com">aurorastudios74@gmail.com</a></p>
     <p>Michelle Bryant · SW5, Vanderbijlpark</p>
-    <p style="opacity:.75;font-size:.9rem"><a href="/sublimation-printing/" style="color:inherit">Sublimation</a> · <a href="/laser-engraving/" style="color:inherit">Laser engraving</a> · <a href="/vinyl-decals/" style="color:inherit">Vinyl</a> · <a href="/3d-printing/" style="color:inherit">3D printing</a></p>
+    <p style="opacity:.75;font-size:.9rem"><a href="/sublimation-printing/" style="color:inherit">Sublimation</a> · <a href="/laser-engraving/" style="color:inherit">Laser engraving</a> · <a href="/vinyl-decals/" style="color:inherit">Vinyl</a> · <a href="/3d-printing/" style="color:inherit">3D printing</a> · <a href="/uv-dtf-printing/" style="color:inherit">UV DTF</a></p>
     <p style="opacity:.75;font-size:.9rem">Personalised gifts for Vanderbijlpark, Vereeniging, Sasolburg, Meyerton, Johannesburg and Pretoria</p>
   </div>
 </footer>
@@ -434,7 +436,7 @@ document.getElementById('copy').addEventListener('click',function(){
 </script>
 <script>
 (function(){
-  var pages={sublimation:'/sublimation-printing/',laser:'/laser-engraving/',vinyl:'/vinyl-decals/','3d-printing':'/3d-printing/'};
+  var pages={sublimation:'/sublimation-printing/',laser:'/laser-engraving/',vinyl:'/vinyl-decals/','3d-printing':'/3d-printing/','uv-dtf':'/uv-dtf-printing/'};
   function route(){
     var h=decodeURIComponent(location.hash.slice(1));
     if(pages[h]&&!document.body.dataset.cat){location.replace(pages[h]);return}

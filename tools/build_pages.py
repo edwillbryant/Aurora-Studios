@@ -36,6 +36,11 @@ PAGES = {
         "3D printed night lights, pencil holders, cookie cutters, toys and decor, made to order in Vanderbijlpark. Delivered across the Vaal and all of SA.",
         "3D printing",
         "3D printed gifts and decor in Vanderbijlpark"),
+    "uv-dtf": ("uv-dtf-printing",
+        "UV DTF Printing & Stickers, Vanderbijlpark | Aurora Studios",
+        "Full-colour UV DTF stickers and wraps for tumblers, glass, mugs and wood, printed in Vanderbijlpark. Delivered across the Vaal, Johannesburg, Pretoria and SA.",
+        "UV DTF printing",
+        "UV DTF printing and stickers in Vanderbijlpark"),
 }
 
 def esc(t):
