@@ -430,7 +430,7 @@ function bgCommit() {
 $("bgUndo").onclick = () => {
   if (!bg || !bg.hist.length) return;
   const st = bg.hist.pop();
-  bg.keys = st.keys; bg.seeds = st.seeds; $("bgTol").value = st.tol; $("bgSoft").value = st.soft; $("bgAll").checked = st.all;
+  bg.keys = st.keys.map(k => [...k]); bg.seeds = st.seeds.map(q => [...q]); $("bgTol").value = st.tol; $("bgSoft").value = st.soft; $("bgAll").checked = st.all;
   bg.prev = st; $("bgUndo").disabled = !bg.hist.length; drawBg();
 };
 let bgT;
