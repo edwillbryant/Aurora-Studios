@@ -223,7 +223,7 @@ footer a{color:var(--cream-text)}
     <h3 id="bgTitle">Remove background</h3>
     <p class="muted" style="margin:0">Best for logos, text and clip art on a plain background. Tap the image to pick another colour to remove (for example the inside of letters).</p>
     <div class="bg-view ck"><canvas id="bgCan"></canvas></div>
-    <p style="margin:.2rem 0;font-size:.9rem">Removing: <span id="bgKeys"></span> <button type="button" class="btn small ghost" id="bgReset" style="font-size:.75rem;padding:.2rem .6rem">Start over</button></p>
+    <p style="margin:.2rem 0;font-size:.9rem">Removing: <span id="bgKeys"></span> <button type="button" class="btn small ghost" id="bgUndo" style="font-size:.75rem;padding:.2rem .6rem" disabled>&#8630; Undo</button> <button type="button" class="btn small ghost" id="bgReset" style="font-size:.75rem;padding:.2rem .6rem">Start over</button></p>
     <label>How much to remove <input type="range" id="bgTol" min="2" max="120" value="32"></label>
     <label>Soft edges <input type="range" id="bgSoft" min="0" max="60" value="12"></label>
     <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="bgAll"> Remove this colour everywhere, not just around the outside</label>
@@ -326,6 +326,7 @@ async function addFiles(list) {
   for (const f of list) {
     try {
       const im = await readFile(f), id = "i" + nextId++;
+      im.vers = [verOf(im)]; im.cur = 0;
       images[id] = im; addThumb(id); addItem(id);
     } catch (e) { errs.push(e.message); }
   }
@@ -344,8 +345,8 @@ function drawThumb(id) {
   d.querySelector(".fl").innerHTML = im.opaque ? '<span class="flag warn" title="This image has no transparent background, so the whole rectangle will print">No transparency</span>' : '<span class="flag ok">Transparent</span>';
   d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); };
   const rb = d.querySelector(".rb");
-  rb.textContent = im.orig ? "Undo background" : "Remove background";
-  rb.onclick = () => im.orig ? restoreOriginal(id) : openBg(id);
+  rb.textContent = im.cur > 0 ? "Undo background" : "Remove background";
+  rb.onclick = () => { if (im.cur > 0) { useVersion(id, 0); render(); } else openBg(id); };
 }
 
 /* ---------------- remove background ----------------
@@ -407,7 +408,9 @@ function openBg(id) {
   const im = images[id], pv = pixels(im.img, BG_PREVIEW), k = edgeColour(pv.data);
   bg = { id, pv, keys: k ? [k] : [], seeds: [] };
   if (!k) { alertMsg("This image already has a see-through background."); bg = null; return; }
-  $("bgAll").checked = false; $("bgDlg").hidden = false; drawBg(); $("bgApply").focus();
+  $("bgAll").checked = false; $("bgTol").value = 32; $("bgSoft").value = 12;
+  bg.hist = []; bg.prev = bgSnap(); $("bgUndo").disabled = true;
+  $("bgDlg").hidden = false; drawBg(); $("bgApply").focus();
 }
 function drawBg() {
   const can = $("bgCan"), { pv } = bg;
@@ -416,15 +419,32 @@ function drawBg() {
   can.getContext("2d").putImageData(out, 0, 0);
   $("bgKeys").innerHTML = bg.keys.map(k => `<span class="swatch" style="background:rgb(${k.map(Math.round)})"></span>`).join(" ");
 }
+/* Undo inside the remove-background window: every finished change (slider let go,
+   tick box, tap on the image, start over) is remembered and can be stepped back. */
+function bgSnap() { return { keys: bg.keys.map(k => [...k]), seeds: bg.seeds.map(p => [...p]), tol: $("bgTol").value, soft: $("bgSoft").value, all: $("bgAll").checked }; }
+function bgCommit() {
+  const now = bgSnap();
+  if (JSON.stringify(now) === JSON.stringify(bg.prev)) return;
+  bg.hist.push(bg.prev); bg.prev = now; $("bgUndo").disabled = false;
+}
+$("bgUndo").onclick = () => {
+  if (!bg || !bg.hist.length) return;
+  const st = bg.hist.pop();
+  bg.keys = st.keys; bg.seeds = st.seeds; $("bgTol").value = st.tol; $("bgSoft").value = st.soft; $("bgAll").checked = st.all;
+  bg.prev = st; $("bgUndo").disabled = !bg.hist.length; drawBg();
+};
 let bgT;
-["bgTol", "bgSoft", "bgAll"].forEach(i => $(i).addEventListener("input", () => { clearTimeout(bgT); bgT = setTimeout(drawBg, 40); }));
+["bgTol", "bgSoft", "bgAll"].forEach(i => {
+  $(i).addEventListener("input", () => { clearTimeout(bgT); bgT = setTimeout(drawBg, 40); });
+  $(i).addEventListener("change", () => bg && bgCommit());
+});
 $("bgCan").addEventListener("click", e => {
   const r = e.target.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
   const d = bg.pv.data, i = (Math.round(fy * (d.height - 1)) * d.width + Math.round(fx * (d.width - 1))) * 4;
   if (d.data[i + 3] < 8) return;
-  bg.keys.push([d.data[i], d.data[i + 1], d.data[i + 2]]); bg.seeds.push([fx, fy]); drawBg();
+  bg.keys.push([d.data[i], d.data[i + 1], d.data[i + 2]]); bg.seeds.push([fx, fy]); bgCommit(); drawBg();
 });
-$("bgReset").onclick = () => { const k = edgeColour(bg.pv.data); bg.keys = k ? [k] : []; bg.seeds = []; drawBg(); };
+$("bgReset").onclick = () => { const k = edgeColour(bg.pv.data); bg.keys = k ? [k] : []; bg.seeds = []; bgCommit(); drawBg(); };
 const closeBg = () => { $("bgDlg").hidden = true; bg = null; };
 $("bgCancel").onclick = closeBg;
 $("bgDlg").addEventListener("click", e => { if (e.target.id === "bgDlg") closeBg(); });
@@ -437,28 +457,28 @@ $("bgApply").onclick = async () => {
     const out = cutOut(full.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked);
     full.x.putImageData(out, 0, 0);
     const url = full.c.toDataURL("image/png");
-    await swapImage(id, url, "image/png", true);
+    await addVersion(id, url, "image/png");
     closeBg();
   } finally { btn.disabled = false; btn.textContent = "Use this"; }
 };
-function swapImage(id, url, type, keepOrig) {
+/* Each design keeps its versions (original, background removed, ...) so Undo can switch back. */
+function verOf(im) { return { dataURL: im.dataURL, type: im.type, img: im.img, pxW: im.pxW, pxH: im.pxH, name: im.name, opaque: im.opaque }; }
+function useVersion(id, n) {
+  const im = images[id]; if (!im || !im.vers[n]) return;
+  Object.assign(im, im.vers[n]); im.cur = n; drawThumb(id);
+}
+function addVersion(id, url, type) {
   const im = images[id];
   return new Promise(res => {
     const img = new Image();
     img.onload = () => {
-      if (keepOrig && !im.orig) im.orig = { dataURL: im.dataURL, type: im.type, img: im.img, name: im.name };
-      Object.assign(im, { dataURL: url, type, img, pxW: img.naturalWidth, pxH: img.naturalHeight });
-      if (keepOrig) im.name = im.orig.name.replace(/\.[a-z0-9]+$/i, "") + " (no background).png";
-      im.opaque = isOpaque(img, type);
-      drawThumb(id); render(); res();
+      const v = { dataURL: url, type, img, pxW: img.naturalWidth, pxH: img.naturalHeight,
+        name: im.vers[0].name.replace(/\.[a-z0-9]+$/i, "") + " (no background).png", opaque: isOpaque(img, type) };
+      im.vers = im.vers.slice(0, im.cur + 1); im.vers.push(v);
+      useVersion(id, im.vers.length - 1); render(); res();
     };
     img.src = url;
   });
-}
-async function restoreOriginal(id) {
-  const im = images[id], o = im.orig; if (!o) return;
-  delete im.orig; im.name = o.name;
-  await swapImage(id, o.dataURL, o.type, false);
 }
 let msgT;
 function alertMsg(t) { $("msg").innerHTML = `<span class="bad"></span>`; $("msg").firstChild.textContent = t; clearTimeout(msgT); msgT = setTimeout(() => $("msg").innerHTML = "", 9000); }
@@ -566,7 +586,7 @@ function layoutSheet() {
    if it changed, the old layout goes on the undo list. */
 const undoStack = [], redoStack = [];
 let lastState = null, restoring = false;
-const stateNow = () => JSON.stringify({ items, sizeIdx });
+const stateNow = () => JSON.stringify({ items, sizeIdx, imgs: Object.fromEntries(Object.entries(images).map(([k, v]) => [k, v.cur])) });
 function track() {
   const now = stateNow();
   if (lastState !== null && now !== lastState && !restoring) { undoStack.push(lastState); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
@@ -578,6 +598,7 @@ function restore(from, to) {
   to.push(stateNow());
   const st = JSON.parse(from.pop());
   items = st.items.filter(i => images[i.img]);
+  for (const [k, n] of Object.entries(st.imgs || {})) if (images[k] && images[k].cur !== n) useVersion(k, n);
   if (st.sizeIdx !== sizeIdx && CFG.sizes[st.sizeIdx]) { sizeIdx = st.sizeIdx; drawSizes(); }
   if (!items.some(i => i.id === selId)) selId = null;
   restoring = true; layoutSheet(); restoring = false;
