@@ -112,6 +112,8 @@ def main():
         out.write_text(page, encoding="utf-8")
         urls.append((url, "0.8"))
         print("wrote", out.relative_to(ROOT))
+    # extra hand-written pages (not built from index.html)
+    urls.append((f"{SITE}/uv-dtf-printing/gang-sheet/", "0.7"))
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u, p in urls:

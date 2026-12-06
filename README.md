@@ -14,3 +14,7 @@ Live site: https://aurorastudiosvaal.co.za (Netlify, deploys automatically from 
     python3 tools/build_pages.py
 
 This rebuilds the service pages (`/sublimation-printing/`, `/laser-engraving/`, `/vinyl-decals/`, `/3d-printing/`) and `sitemap.xml`. Commit the rebuilt files with your change. Images live in `img/` (no more inline base64 images, which keeps the page fast).
+
+## UV DTF gang sheet builder
+
+`uv-dtf-printing/gang-sheet/index.html` is a hand-written page (not built by `build_pages.py`). Customers upload designs, arrange them on a sheet and send the order. Sizes and prices come from a Google Sheet through a Google Apps Script, so price changes need no deploy. Setup and day-to-day use: `tools/gang-sheet/SETUP.md`.
