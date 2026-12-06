@@ -122,6 +122,18 @@ form textarea{min-height:4.5rem}
 .err{color:var(--bad);font-weight:600}
 footer{color:var(--cream-text);text-align:center;font-size:.9rem;padding:1rem 0 2rem}
 footer a{color:var(--cream-text)}
+
+/* Remove-background tool */
+.bg-dlg{position:fixed;inset:0;z-index:50;background:rgba(20,10,4,.7);display:grid;place-items:center;padding:12px}
+.bg-box{background:var(--parch);border-radius:12px;max-width:640px;width:100%;max-height:96vh;overflow:auto;padding:1rem;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bg-box h3{font-family:var(--f-head);color:var(--wine);margin:0 0 .3rem;font-size:1.2rem}
+.bg-view{border:1px solid #9b8466;border-radius:6px;display:grid;place-items:center;cursor:crosshair;margin:.6rem 0}
+.bg-view canvas{max-width:100%;max-height:50vh;display:block;touch-action:manipulation}
+.bg-box label{display:block;font-size:.9rem;margin:.4rem 0}
+.bg-box input[type=range]{width:100%}
+.bg-box .row{justify-content:flex-end;margin-top:.6rem}
+.swatch{display:inline-block;width:1.1em;height:1.1em;border:1px solid #333;border-radius:3px;vertical-align:-.2em}
+.thumb .rb{margin-top:.25rem;font-size:.72rem;padding:.25rem .5rem}
 </style>
 </head>
 <body>
@@ -202,6 +214,18 @@ footer a{color:var(--cream-text)}
         <div class="done" id="done" hidden></div>
       </section>
     </aside>
+  </div>
+</div>
+<div class="bg-dlg" id="bgDlg" hidden role="dialog" aria-modal="true" aria-labelledby="bgTitle">
+  <div class="bg-box">
+    <h3 id="bgTitle">Remove background</h3>
+    <p class="muted" style="margin:0">Best for logos, text and clip art on a plain background. Tap the image to pick another colour to remove (for example the inside of letters).</p>
+    <div class="bg-view ck"><canvas id="bgCan"></canvas></div>
+    <p style="margin:.2rem 0;font-size:.9rem">Removing: <span id="bgKeys"></span> <button type="button" class="btn small ghost" id="bgReset" style="font-size:.75rem;padding:.2rem .6rem">Start over</button></p>
+    <label>How much to remove <input type="range" id="bgTol" min="2" max="120" value="32"></label>
+    <label>Soft edges <input type="range" id="bgSoft" min="0" max="60" value="12"></label>
+    <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="bgAll"> Remove this colour everywhere, not just around the outside</label>
+    <div class="row"><button type="button" class="btn small ghost" id="bgCancel">Cancel</button><button type="button" class="btn small" id="bgApply">Use this</button></div>
   </div>
 </div>
 <footer class="wrap">Aurora Studios · Vanderbijlpark · WhatsApp <a href="https://wa.me/27849882977">084 988 2977</a> · <a href="mailto:aurorastudios74@gmail.com">aurorastudios74@gmail.com</a></footer>
@@ -307,13 +331,132 @@ async function addFiles(list) {
   layoutSheet();
 }
 function addThumb(id) {
-  const im = images[id], d = document.createElement("div");
+  const d = document.createElement("div");
   d.className = "thumb"; d.dataset.img = id;
-  d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><button type="button" class="btn small ghost add">+ Add</button>`;
+  $("thumbs").appendChild(d); drawThumb(id);
+}
+function drawThumb(id) {
+  const im = images[id], d = $("thumbs").querySelector(`[data-img="${id}"]`);
+  d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><button type="button" class="btn small ghost add">+ Add</button><button type="button" class="btn small ghost rb"></button>`;
   d.querySelector("img").src = im.dataURL; d.querySelector(".nm").textContent = im.name;
   d.querySelector(".fl").innerHTML = im.opaque ? '<span class="flag warn" title="This image has no transparent background, so the whole rectangle will print">No transparency</span>' : '<span class="flag ok">Transparent</span>';
   d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); };
-  $("thumbs").appendChild(d);
+  const rb = d.querySelector(".rb");
+  rb.textContent = im.orig ? "Undo background" : "Remove background";
+  rb.onclick = () => im.orig ? restoreOriginal(id) : openBg(id);
+}
+
+/* ---------------- remove background ----------------
+   Colour based: removes the chosen colour(s), starting from the edges of the image
+   (or everywhere), with a soft edge. Runs in the browser; nothing is uploaded. */
+let bg = null;
+const BG_PREVIEW = 700;
+function pixels(img, maxSide) {
+  const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0, c.width, c.height);
+  return { c, x, data: x.getImageData(0, 0, c.width, c.height) };
+}
+function edgeColour(d) {
+  // the most common colour around the border (rounded), ignoring see-through pixels
+  const { width: w, height: h, data } = d, count = new Map();
+  const add = i => { if (data[i + 3] < 128) return; const k = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4; count.set(k, (count.get(k) || 0) + 1); };
+  for (let x = 0; x < w; x++) { add(x * 4); add(((h - 1) * w + x) * 4); }
+  for (let y = 0; y < h; y++) { add(y * w * 4); add((y * w + w - 1) * 4); }
+  let best = null, n = 0; count.forEach((v, k) => { if (v > n) { n = v; best = k; } });
+  if (best === null) return null;
+  // average the real pixels in that bucket
+  let r = 0, g = 0, b = 0, m = 0;
+  const pick = i => { if (data[i + 3] < 128) return; const k = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4; if (k === best) { r += data[i]; g += data[i + 1]; b += data[i + 2]; m++; } };
+  for (let x = 0; x < w; x++) { pick(x * 4); pick(((h - 1) * w + x) * 4); }
+  for (let y = 0; y < h; y++) { pick(y * w * 4); pick((y * w + w - 1) * 4); }
+  return [r / m, g / m, b / m];
+}
+function cutOut(src, keys, seeds, tol, soft, everywhere) {
+  // returns new ImageData with matching background made transparent
+  const w = src.width, h = src.height, s = src.data, out = new ImageData(new Uint8ClampedArray(s), w, h), o = out.data;
+  const t2 = tol + soft;
+  const dist = i => { let best = 1e9; for (const k of keys) { const dr = s[i] - k[0], dg = s[i + 1] - k[1], db = s[i + 2] - k[2]; const dd = Math.sqrt(dr * dr * .3 + dg * dg * .59 + db * db * .11) * 1.6; if (dd < best) best = dd; } return best; };
+  const D = new Float32Array(w * h);
+  for (let p = 0; p < w * h; p++) D[p] = s[p * 4 + 3] < 8 ? 0 : dist(p * 4);
+  const hit = new Uint8Array(w * h);
+  if (everywhere) { for (let p = 0; p < w * h; p++) if (D[p] <= t2) hit[p] = 1; }
+  else {
+    const q = new Int32Array(w * h); let qh = 0, qt = 0;
+    const push = p => { if (!hit[p] && D[p] <= t2) { hit[p] = 1; q[qt++] = p; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    for (const sp of seeds) push(Math.round(sp[1] * (h - 1)) * w + Math.round(sp[0] * (w - 1)));
+    while (qh < qt) {
+      const p = q[qh++], x = p % w;
+      // only keep spreading through pixels that are clearly background
+      if (D[p] > tol) continue;
+      if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < w * (h - 1)) push(p + w);
+    }
+  }
+  for (let p = 0; p < w * h; p++) if (hit[p]) {
+    const a = D[p] <= tol ? 0 : (D[p] - tol) / Math.max(1, soft);
+    o[p * 4 + 3] = Math.min(o[p * 4 + 3], Math.round(255 * a));
+  }
+  return out;
+}
+function openBg(id) {
+  const im = images[id], pv = pixels(im.img, BG_PREVIEW), k = edgeColour(pv.data);
+  bg = { id, pv, keys: k ? [k] : [], seeds: [] };
+  if (!k) { alertMsg("This image already has a see-through background."); bg = null; return; }
+  $("bgAll").checked = false; $("bgDlg").hidden = false; drawBg(); $("bgApply").focus();
+}
+function drawBg() {
+  const can = $("bgCan"), { pv } = bg;
+  can.width = pv.c.width; can.height = pv.c.height;
+  const out = cutOut(pv.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked);
+  can.getContext("2d").putImageData(out, 0, 0);
+  $("bgKeys").innerHTML = bg.keys.map(k => `<span class="swatch" style="background:rgb(${k.map(Math.round)})"></span>`).join(" ");
+}
+let bgT;
+["bgTol", "bgSoft", "bgAll"].forEach(i => $(i).addEventListener("input", () => { clearTimeout(bgT); bgT = setTimeout(drawBg, 40); }));
+$("bgCan").addEventListener("click", e => {
+  const r = e.target.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  const d = bg.pv.data, i = (Math.round(fy * (d.height - 1)) * d.width + Math.round(fx * (d.width - 1))) * 4;
+  if (d.data[i + 3] < 8) return;
+  bg.keys.push([d.data[i], d.data[i + 1], d.data[i + 2]]); bg.seeds.push([fx, fy]); drawBg();
+});
+$("bgReset").onclick = () => { const k = edgeColour(bg.pv.data); bg.keys = k ? [k] : []; bg.seeds = []; drawBg(); };
+const closeBg = () => { $("bgDlg").hidden = true; bg = null; };
+$("bgCancel").onclick = closeBg;
+$("bgDlg").addEventListener("click", e => { if (e.target.id === "bgDlg") closeBg(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && bg) closeBg(); });
+$("bgApply").onclick = async () => {
+  const { id } = bg, im = images[id], btn = $("bgApply");
+  btn.disabled = true; btn.textContent = "Working…"; await new Promise(r => setTimeout(r, 30));
+  try {
+    const full = pixels(im.img, 6000);  // full quality for printing
+    const out = cutOut(full.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked);
+    full.x.putImageData(out, 0, 0);
+    const url = full.c.toDataURL("image/png");
+    await swapImage(id, url, "image/png", true);
+    closeBg();
+  } finally { btn.disabled = false; btn.textContent = "Use this"; }
+};
+function swapImage(id, url, type, keepOrig) {
+  const im = images[id];
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      if (keepOrig && !im.orig) im.orig = { dataURL: im.dataURL, type: im.type, img: im.img, name: im.name };
+      Object.assign(im, { dataURL: url, type, img, pxW: img.naturalWidth, pxH: img.naturalHeight });
+      if (keepOrig) im.name = im.orig.name.replace(/\.[a-z0-9]+$/i, "") + " (no background).png";
+      im.opaque = isOpaque(img, type);
+      drawThumb(id); render(); res();
+    };
+    img.src = url;
+  });
+}
+async function restoreOriginal(id) {
+  const im = images[id], o = im.orig; if (!o) return;
+  delete im.orig; im.name = o.name;
+  await swapImage(id, o.dataURL, o.type, false);
 }
 let msgT;
 function alertMsg(t) { $("msg").innerHTML = `<span class="bad"></span>`; $("msg").firstChild.textContent = t; clearTimeout(msgT); msgT = setTimeout(() => $("msg").innerHTML = "", 9000); }
