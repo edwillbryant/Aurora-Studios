@@ -165,6 +165,8 @@ footer a{color:var(--cream-text)}
         <h2><span class="n">3</span>Arrange your sheet</h2>
         <div class="tools">
           <div class="row">
+            <button class="btn small ghost" type="button" id="undo" disabled title="Undo (Ctrl+Z)">&#8630; Undo</button>
+            <button class="btn small ghost" type="button" id="redo" disabled title="Redo (Ctrl+Y)">Redo &#8631;</button>
             <button class="btn small ghost" type="button" id="arrange">Auto arrange</button>
             <button class="btn small ghost" type="button" id="clear">Clear sheet</button>
             <span class="muted" id="fillInfo"></span>
@@ -559,7 +561,30 @@ function layoutSheet() {
   for (let c = 0; c <= S().height_cm; c += stepCm) $("ry").insertAdjacentHTML("beforeend", `<span style="top:${c * 10 * scale}px">${c}</span>`);
   render();
 }
+/* ---------------- undo / redo ----------------
+   Every time the sheet is redrawn, the layout is compared with the last one;
+   if it changed, the old layout goes on the undo list. */
+const undoStack = [], redoStack = [];
+let lastState = null, restoring = false;
+const stateNow = () => JSON.stringify({ items, sizeIdx });
+function track() {
+  const now = stateNow();
+  if (lastState !== null && now !== lastState && !restoring) { undoStack.push(lastState); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
+  lastState = now;
+  $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
+}
+function restore(from, to) {
+  if (!from.length) return;
+  to.push(stateNow());
+  const st = JSON.parse(from.pop());
+  items = st.items.filter(i => images[i.img]);
+  if (st.sizeIdx !== sizeIdx && CFG.sizes[st.sizeIdx]) { sizeIdx = st.sizeIdx; drawSizes(); }
+  if (!items.some(i => i.id === selId)) selId = null;
+  restoring = true; layoutSheet(); restoring = false;
+  lastState = stateNow(); $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
+}
 function render() {
+  track();
   const bad = problems();
   sheetEl.querySelectorAll(".item").forEach(e => e.remove());
   for (const it of items) {
@@ -653,6 +678,14 @@ $("rot").onclick = () => { const it = selItem(); if (it) { rotateItem(it); fitIt
 $("dup").onclick = () => { const it = selItem(); if (it) { addItem(it.img, it); render(); } };
 $("fill").onclick = () => { const it = selItem(); if (it) { fillSheet(it); render(); } };
 $("del").onclick = () => { items = items.filter(i => i.id !== selId); selId = null; render(); };
+$("undo").onclick = () => restore(undoStack, redoStack);
+$("redo").onclick = () => restore(redoStack, undoStack);
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) { restore(undoStack, redoStack); e.preventDefault(); }
+  else if (k === "y" || (k === "z" && e.shiftKey)) { restore(redoStack, undoStack); e.preventDefault(); }
+});
 $("arrange").onclick = () => { if (items.length) { autoArrange(); render(); } };
 let clearArmed = 0;
 $("clear").onclick = () => {
