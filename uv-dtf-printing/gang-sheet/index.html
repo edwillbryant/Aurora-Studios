@@ -133,6 +133,9 @@ footer a{color:var(--cream-text)}
 .bg-box input[type=range]{width:100%}
 .bg-box .row{justify-content:flex-end;margin-top:.6rem}
 .swatch{display:inline-block;width:1.1em;height:1.1em;border:1px solid #333;border-radius:3px;vertical-align:-.2em}
+.modes{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
+.mode{font:inherit;font-size:.85rem;border:2px solid var(--wine);background:#fff;color:var(--wine);border-radius:999px;padding:.3rem .8rem;cursor:pointer}
+.mode[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
 .thumb .rb{margin-top:.25rem;font-size:.72rem;padding:.25rem .5rem}
 </style>
 </head>
@@ -221,7 +224,13 @@ footer a{color:var(--cream-text)}
 <div class="bg-dlg" id="bgDlg" hidden role="dialog" aria-modal="true" aria-labelledby="bgTitle">
   <div class="bg-box">
     <h3 id="bgTitle">Remove background</h3>
-    <p class="muted" style="margin:0">Best for logos, text and clip art on a plain background. Tap the image to pick another colour to remove (for example the inside of letters).</p>
+    <div class="modes" role="group" aria-label="Tool">
+      <button type="button" class="mode" data-mode="pick" aria-pressed="true">Tap a colour</button>
+      <button type="button" class="mode" data-mode="keep" aria-pressed="false">Protect brush</button>
+      <button type="button" class="mode" data-mode="erase" aria-pressed="false">Erase brush</button>
+    </div>
+    <p class="muted" id="bgHelp" style="margin:.3rem 0 0"></p>
+    <label id="brushRow" hidden>Brush size <input type="range" id="bgBrush" min="2" max="60" value="16"></label>
     <div class="bg-view ck"><canvas id="bgCan"></canvas></div>
     <p style="margin:.2rem 0;font-size:.9rem">Removing: <span id="bgKeys"></span> <button type="button" class="btn small ghost" id="bgUndo" style="font-size:.75rem;padding:.2rem .6rem" disabled>&#8630; Undo</button> <button type="button" class="btn small ghost" id="bgReset" style="font-size:.75rem;padding:.2rem .6rem">Start over</button></p>
     <label>How much to remove <input type="range" id="bgTol" min="2" max="120" value="32"></label>
@@ -376,13 +385,16 @@ function edgeColour(d) {
   for (let y = 0; y < h; y++) { pick(y * w * 4); pick((y * w + w - 1) * 4); }
   return [r / m, g / m, b / m];
 }
-function cutOut(src, keys, seeds, tol, soft, everywhere) {
-  // returns new ImageData with matching background made transparent
+function cutOut(src, keys, seeds, tol, soft, everywhere, mask, mw, mh, tint) {
+  // returns new ImageData with matching background made transparent.
+  // mask (mw x mh, any size): 1 = protected (never removed, and removal can't spread through it), 2 = erased
   const w = src.width, h = src.height, s = src.data, out = new ImageData(new Uint8ClampedArray(s), w, h), o = out.data;
   const t2 = tol + soft;
   const dist = i => { let best = 1e9; for (const k of keys) { const dr = s[i] - k[0], dg = s[i + 1] - k[1], db = s[i + 2] - k[2]; const dd = Math.sqrt(dr * dr * .3 + dg * dg * .59 + db * db * .11) * 1.6; if (dd < best) best = dd; } return best; };
+  const M = new Uint8Array(w * h);
+  if (mask) for (let y = 0; y < h; y++) { const row = Math.min(mh - 1, Math.floor(y * mh / h)) * mw; for (let x = 0; x < w; x++) M[y * w + x] = mask[row + Math.min(mw - 1, Math.floor(x * mw / w))]; }
   const D = new Float32Array(w * h);
-  for (let p = 0; p < w * h; p++) D[p] = s[p * 4 + 3] < 8 ? 0 : dist(p * 4);
+  for (let p = 0; p < w * h; p++) D[p] = M[p] === 1 ? 1e9 : s[p * 4 + 3] < 8 ? 0 : dist(p * 4);
   const hit = new Uint8Array(w * h);
   if (everywhere) { for (let p = 0; p < w * h; p++) if (D[p] <= t2) hit[p] = 1; }
   else {
@@ -402,35 +414,41 @@ function cutOut(src, keys, seeds, tol, soft, everywhere) {
     const a = D[p] <= tol ? 0 : (D[p] - tol) / Math.max(1, soft);
     o[p * 4 + 3] = Math.min(o[p * 4 + 3], Math.round(255 * a));
   }
+  for (let p = 0; p < w * h; p++) {
+    if (M[p] === 2) o[p * 4 + 3] = 0;
+    else if (M[p] === 1 && tint) { o[p * 4] = o[p * 4] * .6 + 30; o[p * 4 + 1] = o[p * 4 + 1] * .6 + 100; o[p * 4 + 2] = o[p * 4 + 2] * .6 + 40; }
+  }
   return out;
 }
 function openBg(id) {
   const im = images[id], pv = pixels(im.img, BG_PREVIEW), k = edgeColour(pv.data);
-  bg = { id, pv, keys: k ? [k] : [], seeds: [] };
+  bg = { id, pv, keys: k ? [k] : [], seeds: [], mask: new Uint8Array(pv.c.width * pv.c.height), maskVer: 0 };
   if (!k) { alertMsg("This image already has a see-through background."); bg = null; return; }
   $("bgAll").checked = false; $("bgTol").value = 32; $("bgSoft").value = 12;
-  bg.hist = []; bg.prev = bgSnap(); $("bgUndo").disabled = true;
+  bg.hist = []; bg.prev = bgSnap(); $("bgUndo").disabled = true; setMode("pick");
   $("bgDlg").hidden = false; drawBg(); $("bgApply").focus();
 }
 function drawBg() {
   const can = $("bgCan"), { pv } = bg;
   can.width = pv.c.width; can.height = pv.c.height;
-  const out = cutOut(pv.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked);
+  const out = cutOut(pv.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked, bg.mask, can.width, can.height, true);
   can.getContext("2d").putImageData(out, 0, 0);
   $("bgKeys").innerHTML = bg.keys.map(k => `<span class="swatch" style="background:rgb(${k.map(Math.round)})"></span>`).join(" ");
 }
 /* Undo inside the remove-background window: every finished change (slider let go,
    tick box, tap on the image, start over) is remembered and can be stepped back. */
-function bgSnap() { return { keys: bg.keys.map(k => [...k]), seeds: bg.seeds.map(p => [...p]), tol: $("bgTol").value, soft: $("bgSoft").value, all: $("bgAll").checked }; }
+function bgSnap() { return { keys: bg.keys.map(k => [...k]), seeds: bg.seeds.map(p => [...p]), tol: $("bgTol").value, soft: $("bgSoft").value, all: $("bgAll").checked, maskVer: bg.maskVer, mask: bg.mask.slice() }; }
+const snapKey = st => JSON.stringify({ ...st, mask: 0 });
 function bgCommit() {
   const now = bgSnap();
-  if (JSON.stringify(now) === JSON.stringify(bg.prev)) return;
-  bg.hist.push(bg.prev); bg.prev = now; $("bgUndo").disabled = false;
+  if (snapKey(now) === snapKey(bg.prev)) return;
+  bg.hist.push(bg.prev); if (bg.hist.length > 40) bg.hist.shift();
+  bg.prev = now; $("bgUndo").disabled = false;
 }
 $("bgUndo").onclick = () => {
   if (!bg || !bg.hist.length) return;
   const st = bg.hist.pop();
-  bg.keys = st.keys.map(k => [...k]); bg.seeds = st.seeds.map(q => [...q]); $("bgTol").value = st.tol; $("bgSoft").value = st.soft; $("bgAll").checked = st.all;
+  bg.keys = st.keys.map(k => [...k]); bg.seeds = st.seeds.map(q => [...q]); bg.mask = st.mask.slice(); bg.maskVer = st.maskVer; $("bgTol").value = st.tol; $("bgSoft").value = st.soft; $("bgAll").checked = st.all;
   bg.prev = st; $("bgUndo").disabled = !bg.hist.length; drawBg();
 };
 let bgT;
@@ -438,13 +456,58 @@ let bgT;
   $(i).addEventListener("input", () => { clearTimeout(bgT); bgT = setTimeout(drawBg, 40); });
   $(i).addEventListener("change", () => bg && bgCommit());
 });
+/* Tools: tap a colour, or paint with the Protect / Erase brush */
+let bgMode = "pick", stroke = null;
+const HELP = {
+  pick: "Tap a colour in the picture to remove it too, for example the inside of letters. Works best on logos, text and clip art with a plain background.",
+  keep: "Paint over the parts you want to keep, like a face. They turn green and won't be removed.",
+  erase: "Rub out any leftover bits of background by hand."
+};
+function setMode(m) {
+  bgMode = m;
+  document.querySelectorAll(".mode").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+  $("bgHelp").textContent = HELP[m]; $("brushRow").hidden = m === "pick";
+  $("bgCan").style.touchAction = m === "pick" ? "manipulation" : "none";
+  $("bgCan").style.cursor = m === "pick" ? "crosshair" : "cell";
+}
+document.querySelectorAll(".mode").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+function canPos(e) {
+  const c = $("bgCan"), r = c.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * c.width, (e.clientY - r.top) / r.height * c.height, c.width / r.width];
+}
+function paintDot(x, y, rad) {
+  const c = $("bgCan"), w = c.width, h = c.height, val = bgMode === "keep" ? 1 : 2;
+  for (let yy = Math.max(0, Math.floor(y - rad)); yy <= Math.min(h - 1, Math.ceil(y + rad)); yy++)
+    for (let xx = Math.max(0, Math.floor(x - rad)); xx <= Math.min(w - 1, Math.ceil(x + rad)); xx++)
+      if ((xx - x) ** 2 + (yy - y) ** 2 <= rad * rad) bg.mask[yy * w + xx] = val;
+  // quick feedback while painting; the full redraw happens when the finger lifts
+  const x2 = c.getContext("2d"); x2.save();
+  if (val === 2) x2.globalCompositeOperation = "destination-out"; else x2.fillStyle = "rgba(40,170,70,.45)";
+  x2.beginPath(); x2.arc(x, y, rad, 0, Math.PI * 2); x2.fill(); x2.restore();
+}
+$("bgCan").addEventListener("pointerdown", e => {
+  if (bgMode === "pick" || !bg) return;
+  const [x, y, k] = canPos(e), rad = +$("bgBrush").value * k / 2;
+  stroke = { x, y, rad }; paintDot(x, y, rad);
+  e.target.setPointerCapture(e.pointerId); e.preventDefault();
+});
+$("bgCan").addEventListener("pointermove", e => {
+  if (!stroke) return;
+  const [x, y] = canPos(e), d = Math.hypot(x - stroke.x, y - stroke.y), n = Math.max(1, Math.ceil(d / (stroke.rad / 2)));
+  for (let i = 1; i <= n; i++) paintDot(stroke.x + (x - stroke.x) * i / n, stroke.y + (y - stroke.y) * i / n, stroke.rad);
+  stroke.x = x; stroke.y = y;
+});
+const endStroke = () => { if (!stroke) return; stroke = null; bg.maskVer++; bgCommit(); drawBg(); };
+$("bgCan").addEventListener("pointerup", endStroke);
+$("bgCan").addEventListener("pointercancel", endStroke);
 $("bgCan").addEventListener("click", e => {
+  if (bgMode !== "pick") return;
   const r = e.target.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
   const d = bg.pv.data, i = (Math.round(fy * (d.height - 1)) * d.width + Math.round(fx * (d.width - 1))) * 4;
   if (d.data[i + 3] < 8) return;
   bg.keys.push([d.data[i], d.data[i + 1], d.data[i + 2]]); bg.seeds.push([fx, fy]); bgCommit(); drawBg();
 });
-$("bgReset").onclick = () => { const k = edgeColour(bg.pv.data); bg.keys = k ? [k] : []; bg.seeds = []; bgCommit(); drawBg(); };
+$("bgReset").onclick = () => { const k = edgeColour(bg.pv.data); bg.keys = k ? [k] : []; bg.seeds = []; bg.mask = new Uint8Array(bg.mask.length); bg.maskVer++; bgCommit(); drawBg(); };
 const closeBg = () => { $("bgDlg").hidden = true; bg = null; };
 $("bgCancel").onclick = closeBg;
 $("bgDlg").addEventListener("click", e => { if (e.target.id === "bgDlg") closeBg(); });
@@ -454,7 +517,7 @@ $("bgApply").onclick = async () => {
   btn.disabled = true; btn.textContent = "Working…"; await new Promise(r => setTimeout(r, 30));
   try {
     const full = pixels(im.img, 6000);  // full quality for printing
-    const out = cutOut(full.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked);
+    const out = cutOut(full.data, bg.keys, bg.seeds, +$("bgTol").value, +$("bgSoft").value, $("bgAll").checked, bg.mask, bg.pv.c.width, bg.pv.c.height, false);
     full.x.putImageData(out, 0, 0);
     const url = full.c.toDataURL("image/png");
     await addVersion(id, url, "image/png");
