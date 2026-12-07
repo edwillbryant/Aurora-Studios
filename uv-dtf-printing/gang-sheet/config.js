@@ -1,0 +1,27 @@
+/* ======================================================================
+   SETTINGS
+   Shared by the gang sheet builder and the UV DTF page (/uv-dtf-printing/).
+   ORDER_API: the web app URL of the Google Apps Script that reads the price
+   sheet and receives orders (see tools/gang-sheet/SETUP.md). Leave it empty
+   and the page runs in preview mode with the example sizes below.
+   ====================================================================== */
+window.AURORA_GANG = {};
+AURORA_GANG.ORDER_API = "";
+AURORA_GANG.WHATSAPP = "27849882977";
+AURORA_GANG.DEFAULTS = {
+  sizes: [
+    { name: "A4", width_cm: 21, height_cm: 29.7, price: 93 },
+    { name: "A3", width_cm: 29.7, height_cm: 42, price: 220 },
+    { name: "Half metre", width_cm: 30, height_cm: 50, price: 200 },
+    { name: "1 metre", width_cm: 30, height_cm: 100, price: 315 }
+  ],
+  settings: {
+    gap_mm: 3,             // space left between designs by Auto arrange
+    margin_mm: 5,          // empty border around the sheet edge
+    min_dpi: 150,          // warn when a design is printed bigger than this allows
+    print_dpi: 300,        // resolution of the print file we create
+    max_sheets: 20,
+    delivery_options: "Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|Courier or PUDO locker (anywhere in SA)",
+    note: ""
+  }
+};
