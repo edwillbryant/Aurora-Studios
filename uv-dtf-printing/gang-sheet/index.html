@@ -104,6 +104,17 @@ button{font:inherit}
 .item.sel .h{display:block}
 .item .dpi{position:absolute;left:2px;top:2px;font:600 10px/1.25 system-ui,sans-serif;background:rgba(31,138,76,.92);color:#fff;padding:1px 4px;border-radius:3px;pointer-events:none;white-space:nowrap;z-index:2}
 .item .dpi.low{background:rgba(180,83,42,.95)}
+.help{margin-top:.8rem;background:#fbf3e3;border:1px solid var(--parch-2);border-radius:8px;padding:.5rem .8rem;font-size:.92rem}
+.help summary{cursor:pointer;font-weight:600;color:var(--wine)}
+.help ul{padding-left:1.1rem;margin:.5rem 0}
+.help li{margin:.25rem 0}
+.calc{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.calc input{width:4.5rem;font:inherit;padding:.25rem .35rem;border:1px solid var(--ink-soft);border-radius:6px}
+.pxt{border-collapse:collapse;margin:.4rem 0;font-size:.85rem}
+.pxt th,.pxt td{border-bottom:1px solid var(--parch-2);padding:.2rem .8rem .2rem 0;text-align:left}
+.pxt td:last-child,.pxt th:last-child{text-align:right}
+.lowbox{background:#fde6d6;border-radius:8px;padding:.6rem .7rem;margin-top:.7rem;font-size:.9rem}
+.lowbox .row{margin-top:.5rem}
 .thumb .mx{font-size:.68rem;color:var(--ink-soft);line-height:1.2;margin-top:.15rem}
 .empty-hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink-soft);padding:1rem;pointer-events:none}
 .status{font-size:.9rem;margin-top:.6rem}
@@ -165,6 +176,18 @@ footer a{color:var(--cream-text)}
           <strong>Tap to choose images</strong> <span class="muted">or drag them here</span><br>
           <span class="muted">PNG with a transparent background works best. Anything not see-through will print.</span>
         </label>
+        <details class="help">
+          <summary>How do I get a sharp 300 DPI image?</summary>
+          <p>Our printer prints at 300 DPI (dots per inch). For a design to print sharp, the image needs enough pixels for the size you want. Type the size you want to print, and we'll tell you how many pixels you need:</p>
+          <p class="calc"><label>Print size <input type="number" id="calcCm" value="10" min="1" max="100" step="0.5" inputmode="decimal"> cm</label> <span>needs at least <b id="calcPx">1181</b> pixels on that side</span></p>
+          <table class="pxt"><thead><tr><th>Print size</th><th>Pixels needed</th></tr></thead><tbody id="pxTable"></tbody></table>
+          <ul>
+            <li><b>Canva:</b> Share › Download › PNG. With Canva Pro, also tick "Transparent background" and drag the size slider to the biggest size. On the free plan, make your Canva design at least as big as the print size you want.</li>
+            <li><b>Photos:</b> upload the original photo from your gallery. Pictures saved from WhatsApp, Facebook or a screenshot are made smaller and often print blurry.</li>
+            <li><b>Logos:</b> ask for the largest PNG version, or the original design file.</li>
+            <li>Every design on your sheet shows its DPI. Green means sharp. If it's orange, tap the design and press <b>Make 300 DPI</b>, and we'll shrink it to the biggest sharp size.</li>
+          </ul>
+        </details>
         <div class="thumbs" id="thumbs"></div>
       </section>
 
@@ -184,6 +207,7 @@ footer a{color:var(--cream-text)}
             <label>Height <input type="number" id="selH" min="0.5" step="0.1" inputmode="decimal"> cm</label>
             <button class="btn small ghost" type="button" id="rot">Rotate</button>
             <button class="btn small ghost" type="button" id="dup">Copy</button>
+            <button class="btn small ghost" type="button" id="fix300">Make 300 DPI</button>
             <button class="btn small ghost" type="button" id="fill">Fill sheet</button>
             <button class="btn small ghost" type="button" id="del">Remove</button>
           </div>
@@ -618,6 +642,7 @@ function problems() {
     if (overlaps(items[i], items[j], -0.5)) { bad.add(items[i].id); bad.add(items[j].id); }
   return bad;
 }
+const isLow = it => itemDpi(it) < set("min_dpi") - 0.5; // small allowance for rounding
 function itemDpi(it) {
   const im = images[it.img], wmm = it.rot % 180 ? it.h : it.w;
   return im.pxW / (wmm / 25.4);
@@ -640,10 +665,12 @@ function layoutSheet() {
    Every time the sheet is redrawn, the layout is compared with the last one;
    if it changed, the old layout goes on the undo list. */
 const undoStack = [], redoStack = [];
+let sendLowOk = false;
 let lastState = null, restoring = false;
 const stateNow = () => JSON.stringify({ items, sizeIdx, imgs: Object.fromEntries(Object.entries(images).map(([k, v]) => [k, v.gone ? -1 : v.cur])) });
 function track() {
   const now = stateNow();
+  if (now !== lastState) sendLowOk = false;
   if (lastState !== null && now !== lastState && !restoring) { undoStack.push(lastState); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
   lastState = now;
   $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
@@ -688,12 +715,12 @@ function place(el, it) {
   img.style.width = (side ? it.h : it.w) * scale + "px"; img.style.height = (side ? it.w : it.h) * scale + "px";
   img.style.transform = `translate(-50%,-50%) rotate(${it.rot}deg)`;
   const dp = el.querySelector(".dpi"), v = Math.round(itemDpi(it));
-  if (dp) { dp.textContent = v + " DPI"; dp.classList.toggle("low", v < set("min_dpi")); dp.title = v < set("min_dpi") ? "Below " + set("min_dpi") + " DPI at this size: may print less sharp" : "Good quality at this size"; }
+  if (dp) { dp.textContent = v + " DPI"; dp.classList.toggle("low", v < set("min_dpi") - 0.5); dp.title = v < set("min_dpi") - 0.5 ? "Below " + set("min_dpi") + " DPI at this size: may print less sharp" : "Good quality at this size"; }
   if (it.id === selId) showSelDpi(it);
 }
 function showSelDpi(it) {
   const v = Math.round(itemDpi(it)), e = $("selDpi");
-  e.textContent = v + " DPI"; e.className = "flag " + (v < set("min_dpi") ? "warn" : "ok");
+  e.textContent = v + " DPI"; e.className = "flag " + (v < set("min_dpi") - 0.5 ? "warn" : "ok");
 }
 function update(bad = problems()) {
   const s = S(), total = s.price * qty;
@@ -714,7 +741,7 @@ function update(bad = problems()) {
   }
   const msgs = [];
   if (bad.size) msgs.push('<span class="bad">Designs shown in red overlap. Move them apart or tap Auto arrange.</span>');
-  const low = items.filter(it => itemDpi(it) < set("min_dpi"));
+  const low = items.filter(it => isLow(it));
   if (low.length) msgs.push(`<span class="flag warn">Heads up</span> ${low.length === 1 ? "One design is" : low.length + " designs are"} below ${set("min_dpi")} DPI at this size, so ${low.length === 1 ? "it" : "they"} may print less sharp. Make ${low.length === 1 ? "it" : "them"} smaller, or upload a larger image.`);
   $("status").innerHTML = msgs.join("<br>");
 }
@@ -765,6 +792,28 @@ $("selW").addEventListener("change", e => setSize("w", e.target.value));
 $("selH").addEventListener("change", e => setSize("h", e.target.value));
 $("rot").onclick = () => { const it = selItem(); if (it) { rotateItem(it); fitItemsToSheet(); render(); } };
 $("dup").onclick = () => { const it = selItem(); if (it) { addItem(it.img, it); render(); } };
+/* 300 DPI helpers */
+const pxFor = cmv => Math.ceil(cmv / 2.54 * set("min_dpi"));
+function drawPxTable() {
+  $("pxTable").innerHTML = [3, 5, 8, 10, 15, 20, 29.7].map(c => `<tr><td>${String(c).replace(".", ",")} cm</td><td>${pxFor(c).toLocaleString("en-ZA")} px</td></tr>`).join("");
+  const v = parseFloat(String($("calcCm").value).replace(",", "."));
+  $("calcPx").textContent = v > 0 ? pxFor(v).toLocaleString("en-ZA") : "–";
+}
+$("calcCm").addEventListener("input", drawPxTable);
+function makeSharp(it) {
+  // shrink a design (keeping its centre) to the biggest size that is still at least min_dpi
+  if (!isLow(it)) return false;
+  const k = itemDpi(it) / set("min_dpi") * 0.999;
+  const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  it.w *= k; it.h *= k; it.x = cx - it.w / 2; it.y = cy - it.h / 2; clamp(it);
+  return true;
+}
+function fixAllLow() {
+  let n = 0; for (const it of items) if (makeSharp(it)) n++;
+  if (problems().size) autoArrange();
+  render(); return n;
+}
+$("fix300").onclick = () => { const it = selItem(); if (!it) return; if (!makeSharp(it)) alertMsg("This design is already 300 DPI or better at this size."); render(); };
 $("fill").onclick = () => { const it = selItem(); if (it) { fillSheet(it); render(); } };
 $("del").onclick = () => { items = items.filter(i => i.id !== selId); selId = null; render(); };
 $("undo").onclick = () => restore(undoStack, redoStack);
@@ -860,6 +909,8 @@ $("form").addEventListener("submit", async e => {
   err.hidden = true;
   if (!items.length) return fail("Add at least one design to your sheet first.");
   if (problems().size) return fail("Some designs overlap (shown in red). Please fix that first, or tap Auto arrange.");
+  const low = items.filter(it => isLow(it));
+  if (low.length && !sendLowOk) return showLowBox(low.length);
   if (!String(f.get("name")).trim()) return fail("Please add your name.");
   if (String(f.get("phone")).replace(/\D/g, "").length < 9) return fail("Please add a WhatsApp number we can reach you on.");
   const btn = $("send"); btn.disabled = true; btn.textContent = "Preparing your 300 DPI print file…";
@@ -898,6 +949,15 @@ $("form").addEventListener("submit", async e => {
     fail((ex.message || "Something went wrong.") + " You can also WhatsApp us on 084 988 2977.");
   } finally { btn.disabled = false; btn.textContent = "Send my gang sheet"; }
 });
+function showLowBox(n) {
+  document.querySelector(".lowbox")?.remove();
+  const b = document.createElement("div"); b.className = "lowbox";
+  b.innerHTML = `<b>${n === 1 ? "One design is" : n + " designs are"} below ${set("min_dpi")} DPI</b> and may print less sharp. We can shrink ${n === 1 ? "it" : "them"} to the biggest sharp size, or you can send as it is.
+    <div class="row"><button type="button" class="btn small" id="lowFix">Make them 300 DPI</button><button type="button" class="btn small ghost" id="lowSend">Send anyway</button></div>`;
+  $("formErr").after(b);
+  b.querySelector("#lowFix").onclick = () => { fixAllLow(); b.remove(); $("sheetWrap").scrollIntoView({ behavior: "smooth", block: "start" }); alertMsg("Done. Check your sheet, then press Send again."); };
+  b.querySelector("#lowSend").onclick = () => { sendLowOk = true; b.remove(); $("form").requestSubmit(); };
+}
 function offerDownload(blob) {
   const p = document.createElement("p"); p.style.margin = ".5rem 0 0";
   p.innerHTML = '<a class="btn small ghost" download="aurora-gang-sheet.png">Download print file</a>';
@@ -926,6 +986,7 @@ function showDone(no, o, blob) {
 /* ---------------- start ---------------- */
 (async () => {
   await loadConfig();
+  drawPxTable();
   const want = new URLSearchParams(location.search).get("size");
   const k = want ? CFG.sizes.findIndex(z => z.name.toLowerCase() === want.toLowerCase()) : -1;
   if (k >= 0) sizeIdx = k;
