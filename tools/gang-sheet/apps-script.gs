@@ -113,6 +113,7 @@ function doPost(e) {
       '<p>Sheet: ' + esc_(size.name) + ' (' + size.width_cm + ' x ' + size.height_cm + ' cm) x ' + qty +
       '<br>Total: R' + total + ' &nbsp; Deposit (50%): R' + deposit + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
       (c.notes ? '<p>Notes: ' + esc_(c.notes) + '</p>' : '') +
+      '<p>Customer confirmed: ' + ((c.confirmed || []).length >= 5 ? 'spelling, layout, quality, rights to use the designs, and no returns on custom prints' : esc_((c.confirmed || []).join(', ') || 'nothing')) + '</p>' +
       (o.originals_left_out ? '<p>Some original design files were too big to include; the print file is complete.</p>' : '') +
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
       '<a href="' + printFile.getUrl() + '">Open the print file</a></p>' +
