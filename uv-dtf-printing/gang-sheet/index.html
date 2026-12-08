@@ -139,7 +139,8 @@ footer a{color:var(--cream-text)}
 .modes{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
 .mode{font:inherit;font-size:.85rem;border:2px solid var(--wine);background:#fff;color:var(--wine);border-radius:999px;padding:.3rem .8rem;cursor:pointer}
 .mode[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
-.thumb .rb{margin-top:.25rem;font-size:.72rem;padding:.25rem .5rem}
+.thumb .rb,.thumb .del{margin-top:.25rem;font-size:.72rem;padding:.25rem .5rem}
+.thumb .del{color:var(--bad);box-shadow:0 0 0 2px var(--bad) inset}
 </style>
 </head>
 <body>
@@ -327,14 +328,23 @@ function addThumb(id) {
   d.className = "thumb"; d.dataset.img = id;
   $("thumbs").appendChild(d); drawThumb(id);
 }
+/* Delete an upload and every copy of it on the sheet (Undo brings it back). */
+function deleteDesign(id) {
+  const im = images[id]; if (!im) return;
+  im.gone = true; items = items.filter(i => i.img !== id);
+  if (!items.some(i => i.id === selId)) selId = null;
+  showThumb(id); render();
+}
+function showThumb(id) { const d = $("thumbs").querySelector(`[data-img="${id}"]`); if (d) d.hidden = !!images[id].gone; }
 function drawThumb(id) {
   const im = images[id], d = $("thumbs").querySelector(`[data-img="${id}"]`);
-  d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><button type="button" class="btn small ghost add">+ Add</button><button type="button" class="btn small ghost rb"></button>`;
+  d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><button type="button" class="btn small ghost add">+ Add</button><button type="button" class="btn small ghost rb"></button><button type="button" class="btn small ghost del">Delete</button>`;
   d.querySelector("img").src = im.dataURL; d.querySelector(".nm").textContent = im.name;
   const mw = im.pxW / set("min_dpi") * 2.54, mh = im.pxH / set("min_dpi") * 2.54;
   d.querySelector(".fl").insertAdjacentHTML("afterend", `<div class="mx">Sharp up to ${cm(mw * 10)} × ${cm(mh * 10)} cm (${set("min_dpi")} DPI)</div>`);
   d.querySelector(".fl").innerHTML = im.opaque ? '<span class="flag warn" title="This image has no transparent background, so the whole rectangle will print">No transparency</span>' : '<span class="flag ok">Transparent</span>';
   d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); };
+  d.querySelector(".del").onclick = () => deleteDesign(id);
   const rb = d.querySelector(".rb");
   rb.textContent = im.cur > 0 ? "Undo background" : "Remove background";
   rb.onclick = () => { if (im.cur > 0) { useVersion(id, 0); render(); } else openBg(id); };
@@ -631,7 +641,7 @@ function layoutSheet() {
    if it changed, the old layout goes on the undo list. */
 const undoStack = [], redoStack = [];
 let lastState = null, restoring = false;
-const stateNow = () => JSON.stringify({ items, sizeIdx, imgs: Object.fromEntries(Object.entries(images).map(([k, v]) => [k, v.cur])) });
+const stateNow = () => JSON.stringify({ items, sizeIdx, imgs: Object.fromEntries(Object.entries(images).map(([k, v]) => [k, v.gone ? -1 : v.cur])) });
 function track() {
   const now = stateNow();
   if (lastState !== null && now !== lastState && !restoring) { undoStack.push(lastState); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
@@ -643,7 +653,11 @@ function restore(from, to) {
   to.push(stateNow());
   const st = JSON.parse(from.pop());
   items = st.items.filter(i => images[i.img]);
-  for (const [k, n] of Object.entries(st.imgs || {})) if (images[k] && images[k].cur !== n) useVersion(k, n);
+  for (const [k, n] of Object.entries(st.imgs || {})) {
+    const im = images[k]; if (!im) continue;
+    im.gone = n === -1; showThumb(k);
+    if (n >= 0 && im.cur !== n) useVersion(k, n);
+  }
   if (st.sizeIdx !== sizeIdx && CFG.sizes[st.sizeIdx]) { sizeIdx = st.sizeIdx; drawSizes(); }
   if (!items.some(i => i.id === selId)) selId = null;
   restoring = true; layoutSheet(); restoring = false;
