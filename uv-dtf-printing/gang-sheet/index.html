@@ -238,6 +238,7 @@ footer a{color:var(--cream-text)}
           <dt>Sheet</dt><dd id="sSize">–</dd>
           <dt>Designs on sheet</dt><dd id="sCount">0</dd>
           <dt>Number of sheets</dt><dd><span class="qty"><button type="button" id="qMinus" aria-label="One less sheet">−</button><span id="qty">1</span><button type="button" id="qPlus" aria-label="One more sheet">+</button></span></dd>
+          <dt>Delivery</dt><dd id="sShip">Free</dd>
           <dt>Total</dt><dd class="total" id="sTotal">R0</dd>
           <dt>50% deposit to start</dt><dd id="sDep">R0</dd>
         </dl>
@@ -249,6 +250,8 @@ footer a{color:var(--cream-text)}
           <label>Collection or delivery
             <select name="delivery" id="delivery"></select>
           </label>
+          <p class="muted" id="shipInfo" hidden style="margin:.35rem 0 0">Sent rolled in a 35 cm mailing tube with end caps, by PUDO (The Courier Guy). Usually 2 to 4 working days after printing.</p>
+          <label id="addrWrap" hidden><span id="addrLabel">Which PUDO locker?</span><input name="addr" id="addr" autocomplete="off"></label>
           <label>Anything we should know? (optional)<textarea name="notes" placeholder="e.g. what the stickers are for, or a date you need them by"></textarea></label>
           <p class="err" id="formErr" hidden></p>
           <p style="margin:.9rem 0 0"><button class="btn" type="submit" id="send" style="width:100%">Send my gang sheet</button></p>
@@ -331,10 +334,28 @@ function drawSizes() {
     $("sizes").appendChild(b);
   });
   const sel = $("delivery"); sel.innerHTML = "";
-  String(CFG.settings.delivery_options || DEFAULTS.settings.delivery_options).split("|").map(t => t.trim()).filter(Boolean)
-    .forEach(t => { const o = document.createElement("option"); o.textContent = t; sel.appendChild(o); });
+  deliveryOpts().forEach(d => { const o = document.createElement("option"); o.value = d.name; o.textContent = d.fee ? `${d.name} + ${rand(d.fee)}` : d.name; sel.appendChild(o); });
+  showDelivery();
   $("sNote").textContent = CFG.settings.note || "";
 }
+
+/* ---------------- delivery ----------------
+   Settings "delivery_options": choices separated by |. A price goes after "=",
+   e.g. "PUDO locker to locker (anywhere in SA)=59". No price means free. */
+function deliveryOpts() {
+  return String(CFG.settings.delivery_options || DEFAULTS.settings.delivery_options).split("|").map(t => t.trim()).filter(Boolean)
+    .map(t => { const m = t.match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/); return m ? { name: m[1].trim(), fee: Math.round(parseFloat(m[2].replace(",", "."))) } : { name: t, fee: 0 }; });
+}
+const delivery = () => deliveryOpts().find(d => d.name === $("delivery").value) || { name: $("delivery").value, fee: 0 };
+const needsAddr = d => d.fee > 0 || /pudo|courier|locker|door/i.test(d.name);
+function showDelivery() {
+  const d = delivery(), on = needsAddr(d), locker = /locker/i.test(d.name) && !/door/i.test(d.name);
+  $("addrWrap").hidden = !on; $("shipInfo").hidden = !/pudo/i.test(d.name);
+  $("addrLabel").textContent = locker ? "Which PUDO locker? (name or suburb)" : "Delivery address";
+  $("addr").placeholder = locker ? "e.g. Vaal Mall, Vanderbijlpark" : "Street, suburb, town and postal code";
+}
+$("delivery").addEventListener("change", () => { showDelivery(); update(); });
+const orderTotal = () => S().price * qty + delivery().fee;
 
 /* ---------------- uploads ---------------- */
 function readFile(f) {
@@ -748,7 +769,8 @@ function showSelDpi(it) {
   e.textContent = v + " DPI"; e.className = "flag " + (v < set("min_dpi") - 0.5 ? "warn" : "ok");
 }
 function update(bad = problems()) {
-  const s = S(), total = s.price * qty;
+  const s = S(), total = orderTotal(), fee = delivery().fee;
+  $("sShip").textContent = fee ? rand(fee) : "Free";
   $("sSize").textContent = `${s.name} (${cm(sheetW())} × ${cm(sheetH())} cm)`;
   $("sCount").textContent = items.length;
   $("qty").textContent = qty;
@@ -938,6 +960,7 @@ $("form").addEventListener("submit", async e => {
   if (low.length && !sendLowOk) return showLowBox(low.length);
   if (!String(f.get("name")).trim()) return fail("Please add your name.");
   if (String(f.get("phone")).replace(/\D/g, "").length < 9) return fail("Please add a WhatsApp number we can reach you on.");
+  if (needsAddr(delivery()) && String(f.get("addr") || "").trim().length < 3) return fail(/locker/i.test(delivery().name) && !/door/i.test(delivery().name) ? "Please tell us which PUDO locker to send it to." : "Please add your delivery address.");
   if (!confirmPass) return openConfirm();
   confirmPass = false;
   const confirmed = cfBoxes().filter(b => b.checked).map(b => b.value);
@@ -948,9 +971,9 @@ $("form").addEventListener("submit", async e => {
     const s = S();
     const order = {
       action: "order",
-      customer: { name: f.get("name"), phone: f.get("phone"), email: f.get("email"), delivery: f.get("delivery"), notes: f.get("notes"), confirmed },
+      customer: { name: f.get("name"), phone: f.get("phone"), email: f.get("email"), delivery: f.get("delivery"), address: needsAddr(delivery()) ? String(f.get("addr") || "").trim() : "", notes: f.get("notes"), confirmed },
       sheet: { name: s.name, width_cm: s.width_cm, height_cm: s.height_cm, price: s.price }, qty,
-      total: s.price * qty, deposit: Math.ceil(s.price * qty / 2),
+      shipping: delivery().fee, total: orderTotal(), deposit: Math.ceil(orderTotal() / 2),
       print: { dpi: pf.dpi, width_px: pf.px[0], height_px: pf.px[1], b64: await blobToB64(pf.blob) },
       designs: used.map(id => ({ id, name: images[id].name, type: images[id].type, px: [images[id].pxW, images[id].pxH], b64: images[id].dataURL.split(",")[1] })),
       layout: items.map(it => ({ design: it.img, x_mm: +it.x.toFixed(1), y_mm: +it.y.toFixed(1), w_mm: +it.w.toFixed(1), h_mm: +it.h.toFixed(1), rotate: it.rot }))
@@ -982,7 +1005,7 @@ let confirmPass = false;
 const cfBoxes = () => [...$("confirmDlg").querySelectorAll("input[type=checkbox]")];
 function openConfirm() {
   const d = $("confirmDlg"), s = S();
-  $("cfSum").textContent = `${qty} × ${s.name} (${s.width_cm} × ${s.height_cm} cm), ${items.length} design${items.length === 1 ? "" : "s"}. Total ${rand(s.price * qty)}, deposit ${rand(Math.ceil(s.price * qty / 2))}.`;
+  $("cfSum").textContent = `${qty} × ${s.name} (${s.width_cm} × ${s.height_cm} cm), ${items.length} design${items.length === 1 ? "" : "s"}. ${delivery().fee ? `Delivery ${rand(delivery().fee)}. ` : ""}Total ${rand(orderTotal())}, deposit ${rand(Math.ceil(orderTotal() / 2))}.`;
   cfBoxes().forEach(b => b.checked = false);
   $("cfOk").disabled = true;
   d.showModal();

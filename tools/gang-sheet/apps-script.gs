@@ -33,11 +33,11 @@ function setup() {
     ['min_dpi', 300, 'Warn the customer when a design is below this DPI at its printed size'],
     ['print_dpi', 300, 'Resolution of the print file'],
     ['max_sheets', 20, 'Most copies of one sheet a customer can order'],
-    ['delivery_options', 'Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|Courier or PUDO locker (anywhere in SA)', 'Choices in the delivery list, separated by |'],
+    ['delivery_options', 'Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|PUDO locker to locker (anywhere in SA)=59|PUDO to your door (anywhere in SA)=79', 'Choices in the delivery list, separated by |. Put a price after = to add it to the total (e.g. PUDO locker to locker=59)'],
     ['note', '', 'Optional short note shown under the price (e.g. a special or a holiday cut-off)']
   ]);
   tab_(ss, 'Orders', [
-    ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'Deposit (R)', 'Designs', 'Notes', 'Files', 'Status']
+    ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'Deposit (R)', 'Designs', 'Notes', 'Files', 'Status', 'Delivery cost (R)']
   ]);
   folder_();
 }
@@ -90,10 +90,13 @@ function doPost(e) {
     if (!size) return json_({ ok: false, error: 'That sheet size is no longer available. Please refresh the page.' });
     const max = Number(config_().settings.max_sheets) || 20;
     const qty = Math.min(max, Math.max(1, parseInt(o.qty, 10) || 1));
-    const total = size.price * qty, deposit = Math.ceil(total / 2);
+    const ship = deliveryFee_(config_().settings.delivery_options, c.delivery);
+    const total = size.price * qty + ship, deposit = Math.ceil(total / 2);
+    const where = (c.delivery || '') + (c.address ? ': ' + c.address : '');
 
     const ss = ss_();
     const orders = ss.getSheetByName('Orders');
+    if (orders.getRange(1, 15).getValue() === '') orders.getRange(1, 15).setValue('Delivery cost (R)').setFontWeight('bold');
     const tz = Session.getScriptTimeZone();
     const no = 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-' + String(orders.getLastRow()).padStart(3, '0');
 
@@ -107,15 +110,15 @@ function doPost(e) {
     });
     dir.createFile('layout.json', JSON.stringify({ order: no, sheet: size, qty: qty, designs: (o.designs || []).map(d => ({ id: d.id, name: d.name, px: d.px })), layout: o.layout }, null, 2), 'application/json');
 
-    orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', c.delivery || '', size.name, qty, total, deposit,
-      (o.layout || []).length, c.notes || '', dir.getUrl(), 'New']);
+    orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
+      (o.layout || []).length, c.notes || '', dir.getUrl(), 'New', ship]);
 
     const html =
       '<p><b>New gang sheet order ' + no + '</b></p>' +
       '<p>' + esc_(c.name) + '<br>WhatsApp: ' + esc_(c.phone) + (c.email ? '<br>Email: ' + esc_(c.email) : '') +
-      '<br>Delivery: ' + esc_(c.delivery || '') + '</p>' +
+      '<br>Delivery: ' + esc_(where) + (ship ? ' (R' + ship + ')' : '') + '</p>' +
       '<p>Sheet: ' + esc_(size.name) + ' (' + size.width_cm + ' x ' + size.height_cm + ' cm) x ' + qty +
-      '<br>Total: R' + total + ' &nbsp; Deposit (50%): R' + deposit + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
+      '<br>Total: R' + total + (ship ? ' (incl. R' + ship + ' delivery)' : '') + ' &nbsp; Deposit (50%): R' + deposit + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
       (c.notes ? '<p>Notes: ' + esc_(c.notes) + '</p>' : '') +
       '<p>Customer confirmed: ' + ((c.confirmed || []).length >= 5 ? 'spelling, layout, quality, rights to use the designs, and no returns on custom prints' : esc_((c.confirmed || []).join(', ') || 'nothing')) + '</p>' +
       (o.originals_left_out ? '<p>Some original design files were too big to include; the print file is complete.</p>' : '') +
@@ -130,6 +133,16 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// "PUDO locker to locker=59" -> 59 for that choice; choices without "=" are free.
+function deliveryFee_(opts, chosen) {
+  let fee = 0;
+  String(opts || '').split('|').forEach(t => {
+    const m = t.trim().match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/);
+    if (m && m[1].trim() === String(chosen || '').trim()) fee = Math.round(parseFloat(m[2].replace(',', '.')));
+  });
+  return fee;
 }
 
 function esc_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
