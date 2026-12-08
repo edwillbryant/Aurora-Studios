@@ -6,7 +6,7 @@
    and the page runs in preview mode with the example sizes below.
    ====================================================================== */
 window.AURORA_GANG = {};
-AURORA_GANG.ORDER_API = "";
+AURORA_GANG.ORDER_API = "https://script.google.com/macros/s/AKfycbzniHEkCr3HPp_GoMbUbZ4nHMYdaF8C5l5061MFTVIY1DlRU8kczoOjEN-2pSGN6-21/exec";
 AURORA_GANG.WHATSAPP = "27849882977";
 AURORA_GANG.DEFAULTS = {
   sizes: [
