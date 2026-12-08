@@ -11,10 +11,14 @@
 
 const SHOP_EMAIL = 'aurorastudios74@gmail.com';
 const DRIVE_FOLDER = 'Aurora gang sheet orders';
+// Leave empty when the script is opened from the Sheet (Extensions > Apps Script).
+// For a separate script project, paste the Sheet's id (the long part of its link).
+const SHEET_ID = '';
+function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet(); }
 
 /* Run this once from the editor (select "setup" and press Run) to create the tabs. */
 function setup() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   tab_(ss, 'Sizes', [
     ['Size name', 'Width (cm)', 'Height (cm)', 'Price (R)', 'Show on website (yes/no)'],
     ['A4', 21, 29.7, 93, 'yes'],
@@ -59,7 +63,7 @@ function json_(o) {
 }
 
 function config_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   const sizes = ss.getSheetByName('Sizes').getDataRange().getValues().slice(1)
     .filter(r => r[0] !== '' && String(r[4]).trim().toLowerCase() !== 'no')
     .map(r => ({ name: String(r[0]), width_cm: Number(r[1]), height_cm: Number(r[2]), price: Number(r[3]) }))
@@ -88,7 +92,7 @@ function doPost(e) {
     const qty = Math.min(max, Math.max(1, parseInt(o.qty, 10) || 1));
     const total = size.price * qty, deposit = Math.ceil(total / 2);
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = ss_();
     const orders = ss.getSheetByName('Orders');
     const tz = Session.getScriptTimeZone();
     const no = 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-' + String(orders.getLastRow()).padStart(3, '0');
