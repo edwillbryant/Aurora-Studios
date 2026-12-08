@@ -18,7 +18,7 @@ AURORA_GANG.DEFAULTS = {
   settings: {
     gap_mm: 3,             // space left between designs by Auto arrange
     margin_mm: 5,          // empty border around the sheet edge
-    min_dpi: 150,          // warn when a design is printed bigger than this allows
+    min_dpi: 300,          // warn when a design is stretched below this quality (the printer needs 300 DPI)
     print_dpi: 300,        // resolution of the print file we create
     max_sheets: 20,
     delivery_options: "Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|Courier or PUDO locker (anywhere in SA)",

@@ -687,7 +687,7 @@ function update(bad = problems()) {
   const msgs = [];
   if (bad.size) msgs.push('<span class="bad">Designs shown in red overlap. Move them apart or tap Auto arrange.</span>');
   const low = items.filter(it => itemDpi(it) < set("min_dpi"));
-  if (low.length) msgs.push(`<span class="flag warn">Heads up</span> ${low.length === 1 ? "One design is" : low.length + " designs are"} bigger than the image quality allows and may print blurry. Make ${low.length === 1 ? "it" : "them"} smaller or upload a larger image.`);
+  if (low.length) msgs.push(`<span class="flag warn">Heads up</span> ${low.length === 1 ? "One design is" : low.length + " designs are"} below ${set("min_dpi")} DPI at this size, so ${low.length === 1 ? "it" : "they"} may print less sharp. Make ${low.length === 1 ? "it" : "them"} smaller, or upload a larger image.`);
   $("status").innerHTML = msgs.join("<br>");
 }
 
@@ -765,17 +765,19 @@ drop.addEventListener("drop", e => addFiles([...e.dataTransfer.files]));
 addEventListener("resize", () => layoutSheet());
 addEventListener("beforeunload", e => { if (items.length && !$("form").hidden) { e.preventDefault(); e.returnValue = ""; } });
 
-/* ---------------- print file ---------------- */
-function printDpi() {
-  // phones can't make canvases much bigger than ~16 million pixels, so long sheets drop resolution a little
-  const want = set("print_dpi"), win = sheetW() / 25.4, hin = sheetH() / 25.4;
-  return Math.floor(Math.min(want, Math.sqrt(16e6 / (win * hin))));
+/* ---------------- print file ----------------
+   A transparent PNG at exactly print_dpi (300) for every sheet size, with the DPI
+   written into the file so the printer software reads the right size. It is drawn
+   in strips and compressed as it goes, so even a 1 metre sheet works on a phone. */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(parts) { let c = 0xFFFFFFFF; for (const b of parts) for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function pngChunk(type, data) {
+  const head = new Uint8Array(8), dv = new DataView(head.buffer), t = new TextEncoder().encode(type);
+  dv.setUint32(0, data.length); head.set(t, 4);
+  const tail = new Uint8Array(4); new DataView(tail.buffer).setUint32(0, crc32([t, data]));
+  return [head, data, tail];
 }
-function makePrintFile() {
-  const dpi = printDpi(), k = dpi / 25.4;
-  const c = document.createElement("canvas");
-  c.width = Math.round(sheetW() * k); c.height = Math.round(sheetH() * k);
-  const x = c.getContext("2d");
+function drawItems(x, k) {
   for (const it of items) {
     const img = images[it.img].img, side = it.rot % 180;
     x.save();
@@ -785,7 +787,40 @@ function makePrintFile() {
     x.drawImage(img, -w / 2, -h / 2, w, h);
     x.restore();
   }
-  return new Promise(res => c.toBlob(b => res({ blob: b, dpi, px: [c.width, c.height] }), "image/png"));
+}
+async function makePrintFile() {
+  if (!window.CompressionStream) throw new Error("Your browser is too old to make the print file. Please update it, or try another browser.");
+  const dpi = set("print_dpi"), k = dpi / 25.4;
+  const W = Math.round(sheetW() * k), H = Math.round(sheetH() * k);
+  const strip = Math.max(8, Math.min(512, Math.floor(3e6 / W)));
+  const cs = new CompressionStream("deflate"), wr = cs.writable.getWriter(), rd = cs.readable.getReader(), idat = [];
+  const pump = (async () => { for (;;) { const { done, value } = await rd.read(); if (done) break; idat.push(value); } })();
+  const c = document.createElement("canvas"); c.width = W; c.height = strip;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  const rowLen = W * 4 + 1;
+  for (let y0 = 0; y0 < H; y0 += strip) {
+    const h = Math.min(strip, H - y0);
+    x.clearRect(0, 0, W, strip);
+    x.save(); x.translate(0, -y0); drawItems(x, k); x.restore();
+    const d = x.getImageData(0, 0, W, h).data, rows = new Uint8Array(h * rowLen);
+    for (let r = 0; r < h; r++) {
+      const o = r * rowLen, s0 = r * W * 4;
+      rows[o] = 1; // PNG "Sub" filter: store each byte minus the pixel to its left (compresses better)
+      for (let i = 0; i < 4; i++) rows[o + 1 + i] = d[s0 + i];
+      for (let i = 4; i < W * 4; i++) rows[o + 1 + i] = (d[s0 + i] - d[s0 + i - 4]) & 255;
+    }
+    await wr.write(rows);
+    await new Promise(r => setTimeout(r)); // keep the page responsive
+  }
+  await wr.close(); await pump;
+  const ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, W); dv.setUint32(4, H); ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+  const phys = new Uint8Array(9), pv = new DataView(phys.buffer), ppm = Math.round(dpi / 0.0254);
+  pv.setUint32(0, ppm); pv.setUint32(4, ppm); phys[8] = 1; // pixels per metre = DPI
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), ...pngChunk("IHDR", ihdr), ...pngChunk("pHYs", phys)];
+  for (const b of idat) parts.push(...pngChunk("IDAT", b));
+  parts.push(...pngChunk("IEND", new Uint8Array(0)));
+  return { blob: new Blob(parts, { type: "image/png" }), dpi, px: [W, H] };
 }
 const blobToB64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(",")[1]); f.readAsDataURL(b); });
 
@@ -799,7 +834,7 @@ $("form").addEventListener("submit", async e => {
   if (problems().size) return fail("Some designs overlap (shown in red). Please fix that first, or tap Auto arrange.");
   if (!String(f.get("name")).trim()) return fail("Please add your name.");
   if (String(f.get("phone")).replace(/\D/g, "").length < 9) return fail("Please add a WhatsApp number we can reach you on.");
-  const btn = $("send"); btn.disabled = true; btn.textContent = "Preparing your print file…";
+  const btn = $("send"); btn.disabled = true; btn.textContent = "Preparing your 300 DPI print file…";
   try {
     const pf = await makePrintFile();
     const used = [...new Set(items.map(i => i.img))];
@@ -813,8 +848,18 @@ $("form").addEventListener("submit", async e => {
       designs: used.map(id => ({ id, name: images[id].name, type: images[id].type, px: [images[id].pxW, images[id].pxH], b64: images[id].dataURL.split(",")[1] })),
       layout: items.map(it => ({ design: it.img, x_mm: +it.x.toFixed(1), y_mm: +it.y.toFixed(1), w_mm: +it.w.toFixed(1), h_mm: +it.h.toFixed(1), rotate: it.rot }))
     };
-    const bytes = order.print.b64.length + order.designs.reduce((a, d) => a + d.b64.length, 0);
-    if (bytes > 45e6) throw new Error("Your designs are too large to send in one go (over about 30 MB). Please use smaller images, or WhatsApp the files to us.");
+    // Google accepts about 50 MB per order. The 300 DPI print file always goes; the
+    // original designs go too when they fit (they're a backup for reprints).
+    const LIMIT = 45e6, size = d => d.reduce((a, x) => a + x.b64.length, 0);
+    if (order.print.b64.length + size(order.designs) > LIMIT) {
+      const keep = [];
+      for (const d of order.designs) if (order.print.b64.length + size(keep) + d.b64.length <= LIMIT) keep.push(d);
+      order.designs = keep; order.originals_left_out = true;
+    }
+    if (order.print.b64.length > LIMIT) {
+      offerDownload(pf.blob);
+      throw new Error("This sheet is too big to send online. Download the print file below and email it to aurorastudios74@gmail.com, or WhatsApp us.");
+    }
     if (!ORDER_API) return showDone("PREVIEW", order, pf.blob);
     btn.textContent = "Sending…";
     const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(order) });
@@ -825,6 +870,12 @@ $("form").addEventListener("submit", async e => {
     fail((ex.message || "Something went wrong.") + " You can also WhatsApp us on 084 988 2977.");
   } finally { btn.disabled = false; btn.textContent = "Send my gang sheet"; }
 });
+function offerDownload(blob) {
+  const p = document.createElement("p"); p.style.margin = ".5rem 0 0";
+  p.innerHTML = '<a class="btn small ghost" download="aurora-gang-sheet.png">Download print file</a>';
+  p.firstChild.href = URL.createObjectURL(blob);
+  $("formErr").after(p);
+}
 function showDone(no, o, blob) {
   $("form").hidden = true;
   const msg = `Hi Aurora Studios, I've just sent gang sheet order ${no}: ${o.qty} × ${o.sheet.name} (${rand(o.total)}). Name: ${o.customer.name}. Please send me the deposit details.`;

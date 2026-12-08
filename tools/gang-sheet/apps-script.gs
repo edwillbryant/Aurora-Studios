@@ -26,7 +26,7 @@ function setup() {
     ['Setting', 'Value', 'What it does'],
     ['gap_mm', 3, 'Space (mm) Auto arrange leaves between designs'],
     ['margin_mm', 5, 'Empty border (mm) around the edge of the sheet'],
-    ['min_dpi', 150, 'Warn the customer when a design is stretched below this quality'],
+    ['min_dpi', 300, 'Warn the customer when a design is below this DPI at its printed size'],
     ['print_dpi', 300, 'Resolution of the print file'],
     ['max_sheets', 20, 'Most copies of one sheet a customer can order'],
     ['delivery_options', 'Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|Courier or PUDO locker (anywhere in SA)', 'Choices in the delivery list, separated by |'],
@@ -113,6 +113,7 @@ function doPost(e) {
       '<p>Sheet: ' + esc_(size.name) + ' (' + size.width_cm + ' x ' + size.height_cm + ' cm) x ' + qty +
       '<br>Total: R' + total + ' &nbsp; Deposit (50%): R' + deposit + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
       (c.notes ? '<p>Notes: ' + esc_(c.notes) + '</p>' : '') +
+      (o.originals_left_out ? '<p>Some original design files were too big to include; the print file is complete.</p>' : '') +
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
       '<a href="' + printFile.getUrl() + '">Open the print file</a></p>' +
       '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>';

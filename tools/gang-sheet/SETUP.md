@@ -24,6 +24,6 @@ The page `/uv-dtf-printing/gang-sheet/` lets customers upload designs, arrange t
 
 ## Notes
 
-- The print file is a transparent PNG at 300 dpi. Very long sheets (the 1 metre) come out at about 185 dpi because phones can't build bigger images; the original designs are in the folder if a full-resolution rebuild is needed.
+- The print file is a transparent PNG at 300 DPI for every sheet size (the DPI is stored in the file). The original designs are saved beside it when they fit (Google takes about 50 MB per order).
 - The order price is always recalculated from the Sizes tab, so it can't be changed from the browser.
 - Google's free limits (about 100 emails a day, 15 GB Drive) are far more than needed. Clear old order folders from Drive now and then.
