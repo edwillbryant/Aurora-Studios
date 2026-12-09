@@ -94,7 +94,8 @@ button{font:inherit}
 .ruler-x{left:22px;right:0;top:0;height:20px}
 .ruler-y{top:22px;bottom:0;left:0;width:20px}
 .ruler-x span{position:absolute;top:2px;transform:translateX(-50%)}
-.ruler-y span{position:absolute;left:0;transform:translateY(-50%)}
+.ruler-y span{position:absolute;left:0;transform:translateY(-50%);font-size:9px}
+.safe{position:absolute;border:1px dashed rgba(122,31,43,.55);pointer-events:none;z-index:0}
 .sheet{position:relative;border:1px solid #9b8466;box-shadow:0 4px 14px rgba(0,0,0,.25);overflow:hidden;touch-action:pan-y}
 .item{position:absolute;touch-action:none;cursor:grab;outline:1px dashed rgba(59,36,24,.35)}
 .item img{position:absolute;left:50%;top:50%;pointer-events:none;user-select:none;-webkit-user-drag:none}
@@ -192,7 +193,7 @@ footer a{color:var(--cream-text)}
         <details class="help">
           <summary>How do I get a sharp 300 DPI image?</summary>
           <p>Our printer prints at 300 DPI (dots per inch). For a design to print sharp, the image needs enough pixels for the size you want. Type the size you want to print, and we'll tell you how many pixels you need:</p>
-          <p class="calc"><label>Print size <input type="number" id="calcCm" value="10" min="1" max="100" step="0.5" inputmode="decimal"> cm</label> <span>needs at least <b id="calcPx">1181</b> pixels on that side</span></p>
+          <p class="calc"><label>Print size <input type="number" id="calcCm" value="100" min="10" max="1000" step="1" inputmode="numeric"> mm</label> <span>needs at least <b id="calcPx">1181</b> pixels on that side</span></p>
           <table class="pxt"><thead><tr><th>Print size</th><th>Pixels needed</th></tr></thead><tbody id="pxTable"></tbody></table>
           <ul>
             <li><b>Canva:</b> Share › Download › PNG. With Canva Pro, also tick "Transparent background" and drag the size slider to the biggest size. On the free plan, make your Canva design at least as big as the print size you want.</li>
@@ -216,8 +217,8 @@ footer a{color:var(--cream-text)}
           </div>
           <div class="sel-tools" id="selTools" hidden>
             <strong id="selName"></strong> <span id="selDpi" class="flag ok"></span>
-            <label>Width <input type="number" id="selW" min="0.5" step="0.1" inputmode="decimal"> cm</label>
-            <label>Height <input type="number" id="selH" min="0.5" step="0.1" inputmode="decimal"> cm</label>
+            <label>Width <input type="number" id="selW" min="5" step="1" inputmode="numeric"> mm</label>
+            <label>Height <input type="number" id="selH" min="5" step="1" inputmode="numeric"> mm</label>
             <button class="btn small ghost" type="button" id="rot">Rotate</button>
             <button class="btn small ghost" type="button" id="dup">Copy</button>
             <button class="btn small ghost" type="button" id="fix300">Make 300 DPI</button>
@@ -253,7 +254,7 @@ footer a{color:var(--cream-text)}
           <label>Collection or delivery
             <select name="delivery" id="delivery"></select>
           </label>
-          <p class="muted" id="shipInfo" hidden style="margin:.35rem 0 0">Sent rolled in a 35 cm mailing tube with end caps, by PUDO (The Courier Guy). Usually 2 to 4 working days after printing.</p>
+          <p class="muted" id="shipInfo" hidden style="margin:.35rem 0 0">Sent rolled in a 350 mm mailing tube with end caps, by PUDO (The Courier Guy). Usually 2 to 4 working days after printing.</p>
           <label id="addrWrap" hidden><span id="addrLabel">Which PUDO locker?</span><input name="addr" id="addr" autocomplete="off"></label>
           <label>Anything we should know? (optional)<textarea name="notes" placeholder="e.g. what the stickers are for, or a date you need them by"></textarea></label>
           <p class="err" id="formErr" hidden></p>
@@ -316,7 +317,7 @@ const S = () => CFG.sizes[sizeIdx];
 const sheetW = () => S().width_cm * 10, sheetH = () => S().height_cm * 10;
 const set = k => Number(CFG.settings[k] ?? DEFAULTS.settings[k]);
 const rand = n => "R" + Math.round(n).toLocaleString("en-ZA");
-const cm = mm => (Math.round(mm) / 10).toFixed(1).replace(/\.0$/, "");
+const cm = v => String(Math.round(v)); // sizes are shown in mm
 
 /* ---------------- load config ---------------- */
 async function loadConfig() {
@@ -333,7 +334,7 @@ function drawSizes() {
   CFG.sizes.forEach((s, i) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "size"; b.setAttribute("aria-pressed", i === sizeIdx);
-    b.innerHTML = `<b></b><span class="dim">${cm(s.width_cm*10)} × ${cm(s.height_cm*10)} cm</span><span class="pr">${rand(s.price)}</span>`;
+    b.innerHTML = `<b></b><span class="dim">${cm(s.width_cm*10)} × ${cm(s.height_cm*10)} mm</span><span class="pr">${rand(s.price)}</span>`;
     b.querySelector("b").textContent = s.name;
     b.onclick = () => { sizeIdx = i; drawSizes(); fitItemsToSheet(); layoutSheet(); };
     $("sizes").appendChild(b);
@@ -416,7 +417,7 @@ function drawThumb(id) {
   d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><button type="button" class="btn small ghost add">+ Add</button><button type="button" class="btn small ghost rb"></button><button type="button" class="btn small ghost del">Delete</button>`;
   d.querySelector("img").src = im.dataURL; d.querySelector(".nm").textContent = im.name;
   const mw = im.pxW / set("min_dpi") * 2.54, mh = im.pxH / set("min_dpi") * 2.54;
-  d.querySelector(".fl").insertAdjacentHTML("afterend", `<div class="mx">Sharp up to ${cm(mw * 10)} × ${cm(mh * 10)} cm (${set("min_dpi")} DPI)</div>`);
+  d.querySelector(".fl").insertAdjacentHTML("afterend", `<div class="mx">Sharp up to ${cm(mw * 10)} × ${cm(mh * 10)} mm (${set("min_dpi")} DPI)</div>`);
   d.querySelector(".fl").innerHTML = im.opaque ? '<span class="flag warn" title="This image has no transparent background, so the whole rectangle will print">No transparency</span>' : '<span class="flag ok">Transparent</span>';
   d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); };
   d.querySelector(".del").onclick = () => deleteDesign(id);
@@ -684,8 +685,10 @@ function fitItemsToSheet() {
   }
 }
 function clamp(it) {
-  it.x = Math.min(Math.max(0, it.x), Math.max(0, sheetW() - it.w));
-  it.y = Math.min(Math.max(0, it.y), Math.max(0, sheetH() - it.h));
+  // keep every design inside the border (margin_mm) all round
+  const m = set("margin_mm");
+  it.x = Math.min(Math.max(m, it.x), Math.max(m, sheetW() - m - it.w));
+  it.y = Math.min(Math.max(m, it.y), Math.max(m, sheetH() - m - it.h));
 }
 function problems() {
   const bad = new Set();
@@ -705,11 +708,16 @@ function layoutSheet() {
   scale = avail / sheetW();
   sheetEl.style.width = sheetW() * scale + "px";
   sheetEl.style.height = sheetH() * scale + "px";
-  // rulers every 5 cm (every 10 cm on long sheets)
-  const stepCm = sheetH() > 600 ? 10 : 5;
+  // rulers in mm: every 50 mm (every 100 mm on long sheets)
+  const step = sheetH() > 600 ? 100 : 50;
   $("rx").innerHTML = ""; $("ry").innerHTML = "";
-  for (let c = 0; c <= S().width_cm; c += stepCm) $("rx").insertAdjacentHTML("beforeend", `<span style="left:${c * 10 * scale}px">${c}</span>`);
-  for (let c = 0; c <= S().height_cm; c += stepCm) $("ry").insertAdjacentHTML("beforeend", `<span style="top:${c * 10 * scale}px">${c}</span>`);
+  for (let c = 0; c <= sheetW() + 0.01; c += step) $("rx").insertAdjacentHTML("beforeend", `<span style="left:${c * scale}px">${c}</span>`);
+  for (let c = 0; c <= sheetH() + 0.01; c += step) $("ry").insertAdjacentHTML("beforeend", `<span style="top:${c * scale}px">${c}</span>`);
+  // the empty border around the edge (nothing is printed there)
+  const m = set("margin_mm");
+  let safe = $("safe"); if (!safe) { safe = document.createElement("div"); safe.id = "safe"; safe.className = "safe"; sheetEl.prepend(safe); }
+  Object.assign(safe.style, { left: m * scale + "px", top: m * scale + "px", right: m * scale + "px", bottom: m * scale + "px" });
+  safe.title = `${m} mm border: designs stay inside the dashed line`;
   render();
 }
 /* ---------------- undo / redo ----------------
@@ -776,7 +784,7 @@ function showSelDpi(it) {
 function update(bad = problems()) {
   const s = S(), total = orderTotal(), fee = delivery().fee;
   $("sShip").textContent = fee ? rand(fee) : "Free";
-  $("sSize").textContent = `${s.name} (${cm(sheetW())} × ${cm(sheetH())} cm)`;
+  $("sSize").textContent = `${s.name} (${cm(sheetW())} × ${cm(sheetH())} mm)`;
   $("sCount").textContent = items.length;
   $("qty").textContent = qty;
   $("sTotal").textContent = rand(total);
@@ -814,7 +822,7 @@ sheetEl.addEventListener("pointermove", e => {
   if (drag.mode === "move") { it.x = drag.ox + dx; it.y = drag.oy + dy; clamp(it); }
   else {
     const k = Math.max(5 / drag.ow, (drag.ow + Math.max(dx, dy * drag.ow / drag.oh)) / drag.ow);
-    const kk = Math.min(k, (sheetW() - it.x) / drag.ow, (sheetH() - it.y) / drag.oh);
+    const kk = Math.min(k, (sheetW() - set("margin_mm") - it.x) / drag.ow, (sheetH() - set("margin_mm") - it.y) / drag.oh);
     it.w = drag.ow * kk; it.h = drag.oh * kk;
   }
   place(el, it);
@@ -834,20 +842,21 @@ document.addEventListener("keydown", e => {
 /* ---------------- toolbar ---------------- */
 const selItem = () => items.find(i => i.id === selId);
 function setSize(dim, v) {
-  const it = selItem(); v = parseFloat(String(v).replace(",", ".")) * 10;
+  const it = selItem(); v = parseFloat(String(v).replace(",", "."));
   if (!it || !(v > 4)) return;
-  const k = dim === "w" ? v / it.w : v / it.h;
-  const kk = Math.min(k, sheetW() / it.w, sheetH() / it.h);
+  const k = dim === "w" ? v / it.w : v / it.h, m2 = 2 * set("margin_mm");
+  const kk = Math.min(k, (sheetW() - m2) / it.w, (sheetH() - m2) / it.h);
   it.w *= kk; it.h *= kk; clamp(it); render();
+  $("selW").value = cm(it.w); $("selH").value = cm(it.h);
 }
 $("selW").addEventListener("change", e => setSize("w", e.target.value));
 $("selH").addEventListener("change", e => setSize("h", e.target.value));
 $("rot").onclick = () => { const it = selItem(); if (it) { rotateItem(it); fitItemsToSheet(); render(); } };
 $("dup").onclick = () => { const it = selItem(); if (it) { addItem(it.img, it); render(); } };
 /* 300 DPI helpers */
-const pxFor = cmv => Math.ceil(cmv / 2.54 * set("min_dpi"));
+const pxFor = mmv => Math.ceil(mmv / 25.4 * set("min_dpi"));
 function drawPxTable() {
-  $("pxTable").innerHTML = [3, 5, 8, 10, 15, 20, 29.7].map(c => `<tr><td>${String(c).replace(".", ",")} cm</td><td>${pxFor(c).toLocaleString("en-ZA")} px</td></tr>`).join("");
+  $("pxTable").innerHTML = [30, 50, 80, 100, 150, 200, 297].map(c => `<tr><td>${c} mm</td><td>${pxFor(c).toLocaleString("en-ZA")} px</td></tr>`).join("");
   const v = parseFloat(String($("calcCm").value).replace(",", "."));
   $("calcPx").textContent = v > 0 ? pxFor(v).toLocaleString("en-ZA") : "–";
 }
@@ -1010,7 +1019,7 @@ let confirmPass = false;
 const cfBoxes = () => [...$("confirmDlg").querySelectorAll("input[type=checkbox]")];
 function openConfirm() {
   const d = $("confirmDlg"), s = S();
-  $("cfSum").textContent = `${qty} × ${s.name} (${s.width_cm} × ${s.height_cm} cm), ${items.length} design${items.length === 1 ? "" : "s"}. ${delivery().fee ? `Delivery ${rand(delivery().fee)}. ` : ""}Total ${rand(orderTotal())}, deposit ${rand(Math.ceil(orderTotal() / 2))}.`;
+  $("cfSum").textContent = `${qty} × ${s.name} (${cm(sheetW())} × ${cm(sheetH())} mm), ${items.length} design${items.length === 1 ? "" : "s"}. ${delivery().fee ? `Delivery ${rand(delivery().fee)}. ` : ""}Total ${rand(orderTotal())}, deposit ${rand(Math.ceil(orderTotal() / 2))}.`;
   cfBoxes().forEach(b => b.checked = false);
   $("cfOk").disabled = true;
   d.showModal();

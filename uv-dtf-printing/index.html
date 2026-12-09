@@ -385,17 +385,17 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <p class="uvp-small">Price per sheet. Delivery is added when we confirm your order.</p>
           <label class="uvp-size">Size
             <select id="uvSize">
-              <option value="A4" data-price="93">A4 (21 × 29.7 cm)</option>
-              <option value="A3" data-price="170">A3 (29.7 × 42 cm)</option>
-              <option value="Half metre" data-price="205">Half metre (30 × 50 cm)</option>
-              <option value="1 metre" data-price="325">1 metre (30 × 100 cm)</option>
+              <option value="A4" data-price="93">A4 (210 × 297 mm)</option>
+              <option value="A3" data-price="170">A3 (297 × 420 mm)</option>
+              <option value="Half metre" data-price="205">Half metre (300 × 500 mm)</option>
+              <option value="1 metre" data-price="325">1 metre (300 × 1000 mm)</option>
             </select>
           </label>
           <a class="uvp-go" id="uvGo" href="/uv-dtf-printing/gang-sheet/">Build your own gang sheet</a>
           <p class="uvp-desc">Put your own designs on almost anything. UV DTF prints are bright, full-colour transfers that stick to most hard, smooth surfaces: glasses, tumblers, mugs, water bottles, books, wood and acrylic. No heat press needed. Just peel, press and smooth down, and your design is there to stay. Fill a sheet with names, logos, photos or little pictures, and make gifts that are completely your own.</p>
           <ul class="uvp-list">
             <li><b>Colour:</b> full colour, exactly as your design</li>
-            <li><b>Size:</b> A4, A3, or a half or full metre (30 cm wide)</li>
+            <li><b>Size:</b> A4, A3, or a half or full metre (300 mm wide). Designs stay 5 mm inside the edge.</li>
             <li><b>File type:</b> PNG with a transparent background works best. Plain backgrounds can be removed in the builder.</li>
             <li><b>Contents:</b> 1 × UV DTF print sheet</li>
             <li><b>Care:</b> hand wash only. Not dishwasher or microwave safe.</li>
@@ -475,7 +475,7 @@ document.getElementById('copy').addEventListener('click',function(){
     fetch(api+'?action=config').then(function(r){return r.json()}).then(function(j){
       if(!j||!j.sizes||!j.sizes.length)return;var cur=sel.value;sel.innerHTML='';
       j.sizes.forEach(function(z){var o=document.createElement('option');o.value=z.name;o.dataset.price=z.price;
-        var w=Math.round(z.width_cm*10)/10,h=Math.round(z.height_cm*10)/10;o.textContent=z.name+' ('+w+' × '+h+' cm)';if(z.name===cur)o.selected=true;sel.appendChild(o)});show();
+        var w=Math.round(z.width_cm*10),h=Math.round(z.height_cm*10);o.textContent=z.name+' ('+w+' × '+h+' mm)';if(z.name===cur)o.selected=true;sel.appendChild(o)});show();
     }).catch(function(){})};
   document.head.appendChild(s);
 })();

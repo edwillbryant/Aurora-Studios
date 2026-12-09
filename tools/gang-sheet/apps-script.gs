@@ -102,7 +102,7 @@ function doPost(e) {
 
     // Files: Drive / Aurora gang sheet orders / GS-.... Name
     const dir = folder_().createFolder(no + ' ' + String(c.name).slice(0, 40));
-    const printName = no + ' PRINT ' + size.name + ' (' + size.width_cm + 'x' + size.height_cm + 'cm, ' + o.print.dpi + 'dpi).png';
+    const printName = no + ' PRINT ' + size.name + ' (' + Math.round(size.width_cm * 10) + 'x' + Math.round(size.height_cm * 10) + 'mm, ' + o.print.dpi + 'dpi).png';
     const printFile = dir.createFile(Utilities.newBlob(Utilities.base64Decode(o.print.b64), 'image/png', printName));
     const originals = dir.createFolder('Original designs');
     (o.designs || []).forEach((d, i) => {
@@ -118,7 +118,7 @@ function doPost(e) {
       '<p><b>New gang sheet order ' + no + '</b></p>' +
       '<p>' + esc_(c.name) + '<br>WhatsApp: ' + esc_(c.phone) + (c.email ? '<br>Email: ' + esc_(c.email) : '') +
       '<br>Delivery: ' + esc_(where) + (ship ? ' (R' + ship + ')' : '') + '</p>' +
-      '<p>Sheet: ' + esc_(size.name) + ' (' + size.width_cm + ' x ' + size.height_cm + ' cm) x ' + qty +
+      '<p>Sheet: ' + esc_(size.name) + ' (' + Math.round(size.width_cm * 10) + ' x ' + Math.round(size.height_cm * 10) + ' mm) x ' + qty +
       '<br>Total: R' + total + (ship ? ' (incl. R' + ship + ' delivery)' : '') + ' &nbsp; Deposit (50%): R' + deposit + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
       (c.notes ? '<p>Notes: ' + esc_(c.notes) + '</p>' : '') +
       '<p>Customer confirmed: ' + ((c.confirmed || []).length >= 5 ? 'spelling, layout, quality, rights to use the designs, and no returns on custom prints' : esc_((c.confirmed || []).join(', ') || 'nothing')) + '</p>' +

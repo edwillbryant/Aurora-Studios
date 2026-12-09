@@ -472,7 +472,7 @@ document.getElementById('copy').addEventListener('click',function(){
     fetch(api+'?action=config').then(function(r){return r.json()}).then(function(j){
       if(!j||!j.sizes||!j.sizes.length)return;var cur=sel.value;sel.innerHTML='';
       j.sizes.forEach(function(z){var o=document.createElement('option');o.value=z.name;o.dataset.price=z.price;
-        var w=Math.round(z.width_cm*10)/10,h=Math.round(z.height_cm*10)/10;o.textContent=z.name+' ('+w+' × '+h+' cm)';if(z.name===cur)o.selected=true;sel.appendChild(o)});show();
+        var w=Math.round(z.width_cm*10),h=Math.round(z.height_cm*10);o.textContent=z.name+' ('+w+' × '+h+' mm)';if(z.name===cur)o.selected=true;sel.appendChild(o)});show();
     }).catch(function(){})};
   document.head.appendChild(s);
 })();
