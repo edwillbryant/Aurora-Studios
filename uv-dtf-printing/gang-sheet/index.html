@@ -285,7 +285,7 @@ footer a{color:var(--cream-text)}
   <div class="bg-box">
     <h3 id="bgTitle">Remove background</h3>
     <div class="modes" role="group" aria-label="Tool">
-      <button type="button" class="mode" data-mode="pick" aria-pressed="true">Tap a colour</button>
+      <button type="button" class="mode" data-mode="pick" aria-pressed="true">Tap to remove</button>
       <button type="button" class="mode" data-mode="keep" aria-pressed="false">Protect brush</button>
       <button type="button" class="mode" data-mode="erase" aria-pressed="false">Erase brush</button>
     </div>
@@ -295,7 +295,7 @@ footer a{color:var(--cream-text)}
     <p style="margin:.2rem 0;font-size:.9rem">Removing: <span id="bgKeys"></span> <button type="button" class="btn small ghost" id="bgUndo" style="font-size:.75rem;padding:.2rem .6rem" disabled>&#8630; Undo</button> <button type="button" class="btn small ghost" id="bgReset" style="font-size:.75rem;padding:.2rem .6rem">Start over</button></p>
     <label>How much to remove <input type="range" id="bgTol" min="2" max="120" value="32"></label>
     <label>Soft edges <input type="range" id="bgSoft" min="0" max="60" value="12"></label>
-    <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="bgAll"> Remove this colour everywhere, not just around the outside</label>
+    <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="bgAll"> Remove these colours everywhere in the picture (also removes the same colour inside your design)</label>
     <div class="row"><button type="button" class="btn small ghost" id="bgCancel">Cancel</button><button type="button" class="btn small" id="bgApply">Use this</button></div>
   </div>
 </div>
@@ -487,34 +487,41 @@ function edgeColour(d) {
 }
 function cutOut(src, keys, seeds, tol, soft, everywhere, mask, mw, mh, tint) {
   // returns new ImageData with matching background made transparent.
+  // keys[0] is the colour around the outside: it is removed from the edges inwards.
+  // keys[i] (i >= 1) was tapped at seeds[i-1]: only the connected piece around that tap is removed,
+  // so the same colour elsewhere (for example white inside the design) stays.
   // mask (mw x mh, any size): 1 = protected (never removed, and removal can't spread through it), 2 = erased
-  const w = src.width, h = src.height, s = src.data, out = new ImageData(new Uint8ClampedArray(s), w, h), o = out.data;
-  const t2 = tol + soft;
-  const dist = i => { let best = 1e9; for (const k of keys) { const dr = s[i] - k[0], dg = s[i + 1] - k[1], db = s[i + 2] - k[2]; const dd = Math.sqrt(dr * dr * .3 + dg * dg * .59 + db * db * .11) * 1.6; if (dd < best) best = dd; } return best; };
-  const M = new Uint8Array(w * h);
+  const w = src.width, h = src.height, N = w * h, s = src.data, out = new ImageData(new Uint8ClampedArray(s), w, h), o = out.data;
+  const t2 = tol + soft, sf = Math.max(1, soft);
+  const dk = (i, k) => { const dr = s[i] - k[0], dg = s[i + 1] - k[1], db = s[i + 2] - k[2]; return Math.sqrt(dr * dr * .3 + dg * dg * .59 + db * db * .11) * 1.6; };
+  const M = new Uint8Array(N);
   if (mask) for (let y = 0; y < h; y++) { const row = Math.min(mh - 1, Math.floor(y * mh / h)) * mw; for (let x = 0; x < w; x++) M[y * w + x] = mask[row + Math.min(mw - 1, Math.floor(x * mw / w))]; }
-  const D = new Float32Array(w * h);
-  for (let p = 0; p < w * h; p++) D[p] = M[p] === 1 ? 1e9 : s[p * 4 + 3] < 8 ? 0 : dist(p * 4);
-  const hit = new Uint8Array(w * h);
-  if (everywhere) { for (let p = 0; p < w * h; p++) if (D[p] <= t2) hit[p] = 1; }
-  else {
-    const q = new Int32Array(w * h); let qh = 0, qt = 0;
-    const push = p => { if (!hit[p] && D[p] <= t2) { hit[p] = 1; q[qt++] = p; } };
-    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
-    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
-    for (const sp of seeds) push(Math.round(sp[1] * (h - 1)) * w + Math.round(sp[0] * (w - 1)));
-    while (qh < qt) {
-      const p = q[qh++], x = p % w;
-      // only keep spreading through pixels that are clearly background
-      if (D[p] > tol) continue;
-      if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < w * (h - 1)) push(p + w);
-    }
+  const A = new Float32Array(N).fill(1);   // how much of each pixel stays (1 = all)
+  const keep = (p, d) => { const a = d <= tol ? 0 : (d - tol) / sf; if (a < A[p]) A[p] = a; };
+  if (everywhere) {
+    for (let p = 0; p < N; p++) if (M[p] !== 1 && s[p * 4 + 3] >= 8) { let d = 1e9; for (const k of keys) d = Math.min(d, dk(p * 4, k)); if (d <= t2) keep(p, d); }
+  } else {
+    const seen = new Uint8Array(N), q = new Int32Array(N);
+    keys.forEach((k, r) => {
+      if (r > 0 && !seeds[r - 1]) return;
+      seen.fill(0); let qh = 0, qt = 0;
+      const outside = r === 0;
+      // the outside fill may pass through see-through parts; a tapped piece stays inside its own area
+      const D = p => M[p] === 1 ? 1e9 : s[p * 4 + 3] < 8 ? (outside ? 0 : 1e9) : dk(p * 4, k);
+      const push = p => { if (seen[p]) return; seen[p] = 1; const d = D(p); if (d <= t2) { keep(p, d); if (d <= tol) q[qt++] = p; } };
+      if (outside) { for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); } }
+      else {
+        const sp = seeds[r - 1], p0 = Math.round(sp[1] * (h - 1)) * w + Math.round(sp[0] * (w - 1));
+        seen[p0] = 1; if (M[p0] !== 1) { A[p0] = Math.min(A[p0], 0); q[qt++] = p0; }   // the tapped pixel itself always goes
+      }
+      while (qh < qt) {
+        const p = q[qh++], x = p % w;
+        if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < N - w) push(p + w);
+      }
+    });
   }
-  for (let p = 0; p < w * h; p++) if (hit[p]) {
-    const a = D[p] <= tol ? 0 : (D[p] - tol) / Math.max(1, soft);
-    o[p * 4 + 3] = Math.min(o[p * 4 + 3], Math.round(255 * a));
-  }
-  for (let p = 0; p < w * h; p++) {
+  for (let p = 0; p < N; p++) {
+    if (A[p] < 1) o[p * 4 + 3] = Math.min(o[p * 4 + 3], Math.round(255 * A[p]));
     if (M[p] === 2) o[p * 4 + 3] = 0;
     else if (M[p] === 1 && tint) { o[p * 4] = o[p * 4] * .6 + 30; o[p * 4 + 1] = o[p * 4 + 1] * .6 + 100; o[p * 4 + 2] = o[p * 4 + 2] * .6 + 40; }
   }
@@ -559,7 +566,7 @@ let bgT;
 /* Tools: tap a colour, or paint with the Protect / Erase brush */
 let bgMode = "pick", stroke = null;
 const HELP = {
-  pick: "Tap a colour in the picture to remove it too, for example the inside of letters. Works best on logos, text and clip art with a plain background.",
+  pick: "Tap a piece of background to remove just that piece, for example the inside of a letter O. The same colour elsewhere, like white inside your design, stays. Works best on logos, text and clip art with a plain background.",
   keep: "Paint over the parts you want to keep, like a face. They turn green and won't be removed.",
   erase: "Rub out any leftover bits of background by hand."
 };
