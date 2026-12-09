@@ -22,9 +22,9 @@ function setup() {
   tab_(ss, 'Sizes', [
     ['Size name', 'Width (cm)', 'Height (cm)', 'Price (R)', 'Show on website (yes/no)'],
     ['A4', 21, 29.7, 93, 'yes'],
-    ['A3', 29.7, 42, 220, 'yes'],
-    ['Half metre', 30, 50, 200, 'yes'],
-    ['1 metre', 30, 100, 315, 'yes']
+    ['A3', 29.7, 42, 170, 'yes'],
+    ['Half metre', 30, 50, 205, 'yes'],
+    ['1 metre', 30, 100, 325, 'yes']
   ]);
   tab_(ss, 'Settings', [
     ['Setting', 'Value', 'What it does'],

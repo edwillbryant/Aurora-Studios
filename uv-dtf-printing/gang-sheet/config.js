@@ -11,9 +11,9 @@ AURORA_GANG.WHATSAPP = "27849882977";
 AURORA_GANG.DEFAULTS = {
   sizes: [
     { name: "A4", width_cm: 21, height_cm: 29.7, price: 93 },
-    { name: "A3", width_cm: 29.7, height_cm: 42, price: 220 },
-    { name: "Half metre", width_cm: 30, height_cm: 50, price: 200 },
-    { name: "1 metre", width_cm: 30, height_cm: 100, price: 315 }
+    { name: "A3", width_cm: 29.7, height_cm: 42, price: 170 },
+    { name: "Half metre", width_cm: 30, height_cm: 50, price: 205 },
+    { name: "1 metre", width_cm: 30, height_cm: 100, price: 325 }
   ],
   settings: {
     gap_mm: 3,             // space left between designs by Auto arrange
