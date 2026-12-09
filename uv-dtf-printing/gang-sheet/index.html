@@ -73,12 +73,24 @@ button{font:inherit}
 /* Upload */
 .drop{display:block;border:2px dashed var(--ink-soft);border-radius:10px;padding:1rem;text-align:center;background:#fbf3e3;cursor:pointer}
 .drop.over{background:#fff;border-color:var(--wine)}
-.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:.5rem;margin-top:.8rem}
-.thumb{background:#fff;border-radius:8px;padding:.35rem;font-size:.75rem;text-align:center;position:relative;border:1px solid var(--parch-2)}
-.thumb .ck{height:70px;display:grid;place-items:center;border-radius:5px}
-.thumb img{max-height:66px;width:auto;object-fit:contain}
-.thumb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.thumb .add{margin-top:.25rem;font-size:.75rem;padding:.25rem .6rem}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.55rem;margin-top:.6rem}
+.thumbs:empty{display:none}
+.thumbs-h{font-weight:600;margin:.2rem 0 0;font-size:.95rem}
+.thumb{background:#fff;border-radius:8px;padding:.45rem;font-size:.8rem;position:relative;border:1px solid var(--parch-2);display:grid;grid-template-columns:84px 1fr;gap:.2rem .6rem;align-items:start}
+.thumb.new{animation:flash 1.6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--holly)}100%{box-shadow:0 0 0 0 transparent}}
+.thumb .ck{grid-row:span 4;height:84px;display:grid;place-items:center;border-radius:5px}
+.thumb img{max-height:80px;max-width:80px;width:auto;object-fit:contain}
+.thumb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.thumb .on{font-size:.75rem;color:var(--holly);font-weight:600}
+.thumb .acts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem}
+.thumb .acts .btn{font-size:.74rem;padding:.3rem .6rem;margin:0}
+.drop.compact{padding:.65rem;margin-top:.7rem}
+.drop.compact .first{display:none}
+.drop .more{display:none}
+.drop.compact .more{display:inline}
+.added{background:#dff0dc;color:#1f5130;border-radius:8px;padding:.55rem .7rem;margin-top:.7rem;font-size:.9rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
+.added .btn{font-size:.8rem;padding:.3rem .8rem}
 .ck,.sheet{background-color:#fff;background-image:linear-gradient(45deg,#e9e2d6 25%,transparent 25%),linear-gradient(-45deg,#e9e2d6 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e9e2d6 75%),linear-gradient(-45deg,transparent 75%,#e9e2d6 75%);
   background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
 .flag{display:inline-block;font-size:.7rem;font-weight:600;border-radius:4px;padding:0 .3rem;margin:.1rem}
@@ -163,7 +175,7 @@ footer a{color:var(--cream-text)}
 .modes{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
 .mode{font:inherit;font-size:.85rem;border:2px solid var(--wine);background:#fff;color:var(--wine);border-radius:999px;padding:.3rem .8rem;cursor:pointer}
 .mode[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
-.thumb .rb,.thumb .del{margin-top:.25rem;font-size:.72rem;padding:.25rem .5rem}
+
 .thumb .del{color:var(--bad);box-shadow:0 0 0 2px var(--bad) inset}
 </style>
 </head>
@@ -185,10 +197,14 @@ footer a{color:var(--cream-text)}
 
       <section class="panel">
         <h2><span class="n">2</span>Upload your designs</h2>
+        <p class="thumbs-h" id="thumbsH" hidden>Your images</p>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="added" id="added" hidden><span id="addedTxt"></span><button type="button" class="btn small" id="seeSheet">See my sheet ↓</button></div>
         <label class="drop" id="drop" tabindex="0">
           <input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
-          <strong>Tap to choose images</strong> <span class="muted">or drag them here</span><br>
-          <span class="muted">PNG with a transparent background works best. Anything not see-through will print.</span>
+          <span class="first"><strong>Tap to choose images</strong> <span class="muted">or drag them here</span><br>
+          <span class="muted">PNG with a transparent background works best. Anything not see-through will print.</span></span>
+          <strong class="more">＋ Upload more images</strong>
         </label>
         <details class="help">
           <summary>How do I get a sharp 300 DPI image?</summary>
@@ -202,10 +218,9 @@ footer a{color:var(--cream-text)}
             <li>Every design on your sheet shows its DPI. Green means sharp. If it's orange, tap the design and press <b>Make 300 DPI</b>, and we'll shrink it to the biggest sharp size.</li>
           </ul>
         </details>
-        <div class="thumbs" id="thumbs"></div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="step3">
         <h2><span class="n">3</span>Arrange your sheet</h2>
         <div class="tools">
           <div class="row">
@@ -389,16 +404,31 @@ function isOpaque(img, type) {
   return true;
 }
 async function addFiles(list) {
-  const errs = [];
+  const errs = [], added = [];
   for (const f of list) {
     try {
       const im = await readFile(f), id = "i" + nextId++;
       im.vers = [verOf(im)]; im.cur = 0;
-      images[id] = im; addThumb(id); addItem(id);
+      images[id] = im; addItem(id); addThumb(id); added.push(id);
     } catch (e) { errs.push(e.message); }
   }
   if (errs.length) alertMsg(errs.join(" "));
   layoutSheet();
+  if (added.length) {
+    added.forEach(id => { const d = $("thumbs").querySelector(`[data-img="${id}"]`); d.classList.add("new"); setTimeout(() => d.classList.remove("new"), 1700); });
+    showAdded(added.length === 1 ? `✓ ${images[added[0]].name} is uploaded and on your sheet.` : `✓ ${added.length} images are uploaded and on your sheet.`);
+    $("thumbs").querySelector(`[data-img="${added[0]}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+function showAdded(t) { $("addedTxt").textContent = t; $("added").hidden = false; }
+function refreshUpload() {
+  const n = Object.values(images).filter(im => !im.gone).length;
+  $("thumbsH").hidden = !n; $("thumbsH").textContent = `Your images (${n})`;
+  $("drop").classList.toggle("compact", n > 0);
+  if (!n) $("added").hidden = true;
+  Object.keys(images).forEach(id => { if (!images[id].gone && $("thumbs").querySelector(`[data-img="${id}"]`)) { const c = items.filter(i => i.img === id).length, d = $("thumbs").querySelector(`[data-img="${id}"]`);
+    d.querySelector(".on").textContent = c ? `✓ On your sheet${c > 1 ? ` (${c}×)` : ""}` : "Not on your sheet"; d.querySelector(".on").style.color = c ? "" : "var(--warn)";
+    d.querySelector(".add").textContent = c ? "Put another copy on sheet" : "Put on sheet"; } });
 }
 function addThumb(id) {
   const d = document.createElement("div");
@@ -415,12 +445,13 @@ function deleteDesign(id) {
 function showThumb(id) { const d = $("thumbs").querySelector(`[data-img="${id}"]`); if (d) d.hidden = !!images[id].gone; }
 function drawThumb(id) {
   const im = images[id], d = $("thumbs").querySelector(`[data-img="${id}"]`);
-  d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><button type="button" class="btn small ghost add">+ Add</button><button type="button" class="btn small ghost rb"></button><button type="button" class="btn small ghost del">Delete</button>`;
+  const n = items.filter(i => i.img === id).length;
+  d.innerHTML = `<div class="ck"><img alt=""></div><div class="nm"></div><div class="fl"></div><div class="on">${n ? `✓ On your sheet${n > 1 ? ` (${n}×)` : ""}` : "Not on your sheet"}</div><div class="acts"><button type="button" class="btn small ghost add">${n ? "Put another copy on sheet" : "Put on sheet"}</button><button type="button" class="btn small ghost rb"></button><button type="button" class="btn small ghost del">Delete</button></div>`;
   d.querySelector("img").src = im.dataURL; d.querySelector(".nm").textContent = im.name;
   const mw = im.pxW / set("min_dpi") * 2.54, mh = im.pxH / set("min_dpi") * 2.54;
   d.querySelector(".fl").insertAdjacentHTML("afterend", `<div class="mx">Sharp up to ${cm(mw * 10)} × ${cm(mh * 10)} mm (${set("min_dpi")} DPI)</div>`);
   d.querySelector(".fl").innerHTML = im.opaque ? '<span class="flag warn" title="This image has no transparent background, so the whole rectangle will print">No transparency</span>' : '<span class="flag ok">Transparent</span>';
-  d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); };
+  d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); showAdded(`Another copy of ${im.name} is on your sheet.`); };
   d.querySelector(".del").onclick = () => deleteDesign(id);
   const rb = d.querySelector(".rb");
   rb.textContent = im.cur > 0 ? "Undo background" : "Remove background";
@@ -766,7 +797,7 @@ function render() {
     sheetEl.appendChild(el);
   }
   $("hint").hidden = items.length > 0;
-  update(bad);
+  update(bad); refreshUpload();
 }
 function place(el, it) {
   el.style.left = it.x * scale + "px"; el.style.top = it.y * scale + "px";
@@ -896,6 +927,7 @@ $("clear").onclick = () => {
 $("qMinus").onclick = () => { qty = Math.max(1, qty - 1); update(); };
 $("qPlus").onclick = () => { qty = Math.min(set("max_sheets"), qty + 1); update(); };
 $("file").addEventListener("change", e => { addFiles([...e.target.files]); e.target.value = ""; });
+$("seeSheet").onclick = () => $("step3").scrollIntoView({ behavior: "smooth", block: "start" });
 const drop = $("drop");
 drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { $("file").click(); e.preventDefault(); } });
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
