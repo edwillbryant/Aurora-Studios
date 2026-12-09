@@ -98,7 +98,7 @@ function doPost(e) {
     const orders = ss.getSheetByName('Orders');
     if (orders.getRange(1, 15).getValue() === '') orders.getRange(1, 15).setValue('Delivery cost (R)').setFontWeight('bold');
     const tz = Session.getScriptTimeZone();
-    const no = 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-' + String(orders.getLastRow()).padStart(3, '0');
+    const no = (o.test ? 'TEST-' : '') + 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-' + String(orders.getLastRow()).padStart(3, '0');
 
     // Files: Drive / Aurora gang sheet orders / GS-.... Name
     const dir = folder_().createFolder(no + ' ' + String(c.name).slice(0, 40));
@@ -111,9 +111,10 @@ function doPost(e) {
     dir.createFile('layout.json', JSON.stringify({ order: no, sheet: size, qty: qty, designs: (o.designs || []).map(d => ({ id: d.id, name: d.name, px: d.px })), layout: o.layout }, null, 2), 'application/json');
 
     orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
-      (o.layout || []).length, c.notes || '', dir.getUrl(), 'New', ship]);
+      (o.layout || []).length, c.notes || '', dir.getUrl(), o.test ? 'TEST (ignore)' : 'New', ship]);
 
     const html =
+      (o.test ? '<p style="color:#b45309"><b>TEST ORDER: sent from the test link. Do not print.</b></p>' : '') +
       '<p><b>New gang sheet order ' + no + '</b></p>' +
       '<p>' + esc_(c.name) + '<br>WhatsApp: ' + esc_(c.phone) + (c.email ? '<br>Email: ' + esc_(c.email) : '') +
       '<br>Delivery: ' + esc_(where) + (ship ? ' (R' + ship + ')' : '') + '</p>' +
@@ -125,7 +126,7 @@ function doPost(e) {
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
       '<a href="' + printFile.getUrl() + '">Open the print file</a></p>' +
       '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>';
-    MailApp.sendEmail({ to: SHOP_EMAIL, subject: 'Gang sheet order ' + no + ' from ' + c.name + ' (R' + total + ')', htmlBody: html, replyTo: c.email || SHOP_EMAIL });
+    MailApp.sendEmail({ to: SHOP_EMAIL, subject: (o.test ? '[TEST] ' : '') + 'Gang sheet order ' + no + ' from ' + c.name + ' (R' + total + ')', htmlBody: html, replyTo: c.email || SHOP_EMAIL });
 
     return json_({ ok: true, order: no, total: total, deposit: deposit });
   } catch (err) {
