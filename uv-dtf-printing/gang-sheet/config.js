@@ -21,7 +21,7 @@ AURORA_GANG.DEFAULTS = {
     min_dpi: 300,          // warn when a design is stretched below this quality (the printer needs 300 DPI)
     print_dpi: 300,        // resolution of the print file we create
     max_sheets: 20,
-    delivery_options: "Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|PUDO locker to locker (anywhere in SA)=59|PUDO to your door (anywhere in SA)=79",
+    delivery_options: "Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|PUDO locker to locker (anywhere in SA)=65|PUDO to your door (anywhere in SA)=79",
     // a price after "=" is added to the total, e.g. "PUDO locker to locker=59"
     note: ""
   }

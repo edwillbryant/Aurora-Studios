@@ -33,7 +33,7 @@ function setup() {
     ['min_dpi', 300, 'Warn the customer when a design is below this DPI at its printed size'],
     ['print_dpi', 300, 'Resolution of the print file'],
     ['max_sheets', 20, 'Most copies of one sheet a customer can order'],
-    ['delivery_options', 'Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|Drop-off in Vanderbijlpark|PUDO locker to locker (anywhere in SA)=59|PUDO to your door (anywhere in SA)=79', 'Choices in the delivery list, separated by |. Put a price after = to add it to the total (e.g. PUDO locker to locker=59)'],
+    ['delivery_options', 'Collect in SW5, Vanderbijlpark|Pretoria collection (monthly)|PUDO locker to locker (anywhere in SA)=65|PUDO to your door (anywhere in SA)=79', 'Choices in the delivery list, separated by |. Put a price after = to add it to the total (e.g. PUDO locker to locker=59)'],
     ['note', '', 'Optional short note shown under the price (e.g. a special or a holiday cut-off)']
   ]);
   tab_(ss, 'Orders', [
