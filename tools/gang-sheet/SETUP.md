@@ -19,7 +19,7 @@ The page `/uv-dtf-printing/gang-sheet/` lets customers upload designs, arrange t
 
 - **Change prices or sizes:** edit the **Sizes** tab. Set "Show on website" to `no` to hide a size. Changes show on the website straight away (refresh the page).
 - **Other settings** (gap between designs, delivery choices, a note under the price): **Settings** tab.
-- **New orders:** an email to aurorastudios74@gmail.com with links, a row in the **Orders** tab, and a folder in Drive holding the print-ready PNG, the original designs and `layout.json`. Use the **Status** column to track them (New, Deposit paid, Printed, Sent).
+- **New orders:** an email to aurorastudios74@gmail.com with links, a row in the **Orders** tab, and a folder in Drive holding the print-ready PNG, the original designs and `layout.json`. Use the **Status** column to track them (New, Paid, Printed, Sent).
 - **Changing the script later:** after editing it, use **Deploy > Manage deployments > Edit > Version: New version > Deploy**, so the URL stays the same.
 
 ## Notes
