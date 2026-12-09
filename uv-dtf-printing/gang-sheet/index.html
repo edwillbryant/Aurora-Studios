@@ -339,8 +339,9 @@ function drawSizes() {
     b.onclick = () => { sizeIdx = i; drawSizes(); fitItemsToSheet(); layoutSheet(); };
     $("sizes").appendChild(b);
   });
-  const sel = $("delivery"); sel.innerHTML = "";
-  deliveryOpts().forEach(d => { const o = document.createElement("option"); o.value = d.name; o.textContent = d.fee ? `${d.name} + ${rand(d.fee)}` : d.name; sel.appendChild(o); });
+  const sel = $("delivery"), keep = sel.value; sel.innerHTML = '<option value="" disabled>Choose collection or delivery…</option>';
+  deliveryOpts().forEach(d => { const o = document.createElement("option"); o.value = d.name; o.textContent = d.fee ? `${d.name} + ${rand(d.fee)}` : `${d.name} – free`; sel.appendChild(o); });
+  sel.value = deliveryOpts().some(d => d.name === keep) ? keep : "";
   showDelivery();
   $("sNote").textContent = CFG.settings.note || "";
 }
@@ -782,12 +783,12 @@ function showSelDpi(it) {
   e.textContent = v + " DPI"; e.className = "flag " + (v < set("min_dpi") - 0.5 ? "warn" : "ok");
 }
 function update(bad = problems()) {
-  const s = S(), total = orderTotal(), fee = delivery().fee;
-  $("sShip").textContent = fee ? rand(fee) : "Free";
+  const s = S(), total = orderTotal(), fee = delivery().fee, picked = !!$("delivery").value;
+  $("sShip").textContent = !picked ? "To be calculated" : fee ? rand(fee) : "Free";
   $("sSize").textContent = `${s.name} (${cm(sheetW())} × ${cm(sheetH())} mm)`;
   $("sCount").textContent = items.length;
   $("qty").textContent = qty;
-  $("sTotal").textContent = rand(total);
+  $("sTotal").textContent = rand(total) + (picked ? "" : " + delivery");
   $("sDep").textContent = rand(Math.ceil(total / 2));
   const used = items.reduce((a, it) => a + it.w * it.h, 0) / (sheetW() * sheetH());
   $("fillInfo").textContent = items.length ? `About ${Math.round(used * 100)}% of the sheet used` : "";
@@ -974,6 +975,7 @@ $("form").addEventListener("submit", async e => {
   if (low.length && !sendLowOk) return showLowBox(low.length);
   if (!String(f.get("name")).trim()) return fail("Please add your name.");
   if (String(f.get("phone")).replace(/\D/g, "").length < 9) return fail("Please add a WhatsApp number we can reach you on.");
+  if (!$("delivery").value) { $("delivery").focus(); return fail("Please choose collection or delivery."); }
   if (needsAddr(delivery()) && String(f.get("addr") || "").trim().length < 3) return fail(/locker/i.test(delivery().name) && !/door/i.test(delivery().name) ? "Please tell us which PUDO locker to send it to." : "Please add your delivery address.");
   if (!confirmPass) return openConfirm();
   confirmPass = false;
