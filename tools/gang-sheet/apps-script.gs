@@ -37,7 +37,7 @@ function setup() {
     ['note', '', 'Optional short note shown under the price (e.g. a special or a holiday cut-off)']
   ]);
   tab_(ss, 'Orders', [
-    ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'Deposit (R)', 'Designs', 'Notes', 'Files', 'Status', 'Delivery cost (R)']
+    ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'To pay (R)', 'Designs', 'Notes', 'Files', 'Status', 'Delivery cost (R)']
   ]);
   folder_();
 }
@@ -91,7 +91,7 @@ function doPost(e) {
     const max = Number(config_().settings.max_sheets) || 20;
     const qty = Math.min(max, Math.max(1, parseInt(o.qty, 10) || 1));
     const ship = deliveryFee_(config_().settings.delivery_options, c.delivery);
-    const total = size.price * qty + ship, deposit = Math.ceil(total / 2);
+    const total = size.price * qty + ship, deposit = total;  // online orders are paid in full
     const where = (c.delivery || '') + (c.address ? ': ' + c.address : '');
 
     const ss = ss_();
@@ -119,7 +119,7 @@ function doPost(e) {
       '<p>' + esc_(c.name) + '<br>WhatsApp: ' + esc_(c.phone) + (c.email ? '<br>Email: ' + esc_(c.email) : '') +
       '<br>Delivery: ' + esc_(where) + (ship ? ' (R' + ship + ')' : '') + '</p>' +
       '<p>Sheet: ' + esc_(size.name) + ' (' + Math.round(size.width_cm * 10) + ' x ' + Math.round(size.height_cm * 10) + ' mm) x ' + qty +
-      '<br>Total: R' + total + (ship ? ' (incl. R' + ship + ' delivery)' : '') + ' &nbsp; Deposit (50%): R' + deposit + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
+      '<br>Total: R' + total + (ship ? ' (incl. R' + ship + ' delivery)' : '') + ' &nbsp; Paid in full before printing' + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
       (c.notes ? '<p>Notes: ' + esc_(c.notes) + '</p>' : '') +
       '<p>Customer confirmed: ' + ((c.confirmed || []).length >= 5 ? 'spelling, layout, quality, rights to use the designs, and no returns on custom prints' : esc_((c.confirmed || []).join(', ') || 'nothing')) + '</p>' +
       (o.originals_left_out ? '<p>Some original design files were too big to include; the print file is complete.</p>' : '') +
