@@ -183,7 +183,9 @@ const CODE_MINUTES = 15;          // how long an emailed code works
 const MAX_DESIGNS = 30;           // most saved designs per customer
 
 function accountTabs_(ss) {
-  tab_(ss, 'Accounts', [['Email', 'Name', 'WhatsApp', 'Created', 'Last sign-in', 'Designs saved', 'Last delivery', 'Last address']]);
+  tab_(ss, 'Accounts', [['Email', 'Name', 'WhatsApp', 'Created', 'Last sign-in', 'Designs saved', 'Last delivery', 'Last address', 'Password (scrambled, do not edit)']]);
+  const acc = ss.getSheetByName('Accounts');
+  if (acc.getRange(1, 9).getValue() === '') acc.getRange(1, 9).setValue('Password (scrambled, do not edit)').setFontWeight('bold');
   tab_(ss, 'Sessions', [['Token (hashed)', 'Email', 'Expires']]);
   tab_(ss, 'Designs', [['Design', 'Email', 'Name', 'Saved', 'Last used', 'Sheet', 'Number of designs', 'Folder', 'Order', 'Preview (do not edit)', 'Sheet details (do not edit)']]);
   if (!ss.getSheetByName('Settings').getDataRange().getValues().some(r => r[0] === 'keep_designs_months'))
@@ -212,6 +214,7 @@ function account_(o) {
   switch (o.action) {
     case 'login_start': return loginStart_(o.email);
     case 'login_verify': return loginVerify_(o.email, o.code);
+    case 'login_password': return loginPassword_(o.email, o.password);
   }
   const me = who_(o.token);
   if (!me) return { ok: false, signedOut: true, error: 'Please sign in again.' };
@@ -219,6 +222,7 @@ function account_(o) {
     case 'me': return { ok: true, account: me, designs: listDesigns_(me.email) };
     case 'logout': endSession_(o.token); return { ok: true };
     case 'profile': touchAccount_(me.email, { name: o.name, phone: o.phone }); return { ok: true };
+    case 'set_password': return setPassword_(me.email, o.password);
     case 'save_design': {
       const lock = LockService.getScriptLock(); lock.waitLock(30000);
       try { return { ok: true, id: saveDesign_(me.email, o), designs: listDesigns_(me.email) }; } finally { lock.releaseLock(); }
@@ -265,6 +269,9 @@ function loginVerify_(email, code) {
     return { ok: false, error: 'That code is not right. Please check the email and try again.' };
   }
   cache.remove('code:' + email);
+  return startSession_(email);
+}
+function startSession_(email) {
   const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -273,6 +280,39 @@ function loginVerify_(email, code) {
   } finally { lock.releaseLock(); }
   const me = who_(token);
   return { ok: true, token: token, account: me, designs: listDesigns_(email) };
+}
+
+/* ---- optional password (customers can still sign in with an emailed code) ---- */
+function pwHash_(salt, pw) {
+  let h = salt + ':' + pw;
+  for (let i = 0; i < 300; i++) h = sha_(salt + h);   // slow it down a little
+  return h;
+}
+function setPassword_(email, pw) {
+  pw = String(pw || '');
+  if (pw.length < 6) return { ok: false, error: 'Please use at least 6 characters.' };
+  if (pw.length > 100) return { ok: false, error: 'That password is too long.' };
+  const sh = tabOf_('Accounts'), r = rowOf_(sh, 1, email);
+  if (!r) return { ok: false, error: 'Please sign in again.' };
+  const salt = Utilities.getUuid().replace(/-/g, '');
+  sh.getRange(r, 9).setValue(salt + '$' + pwHash_(salt, pw));
+  return { ok: true };
+}
+function loginPassword_(email, pw) {
+  email = normEmail_(email);
+  if (!validEmail_(email)) return { ok: false, error: 'Please type a valid email address.' };
+  const cache = CacheService.getScriptCache(), key = 'pwtries:' + email;
+  const tries = Number(cache.get(key) || 0);
+  if (tries >= 5) return { ok: false, error: 'Too many wrong passwords. Please wait 15 minutes, or sign in with an emailed code instead.' };
+  const sh = tabOf_('Accounts'), r = rowOf_(sh, 1, email);
+  const stored = r ? String(sh.getRange(r, 9).getValue() || '') : '';
+  const [salt, hash] = stored.split('$');
+  if (!salt || !hash || pwHash_(salt, String(pw || '')) !== hash) {
+    cache.put(key, String(tries + 1), 900);
+    return { ok: false, error: 'That email and password don\'t match. If you haven\'t set a password yet, or forgot it, tap "Email me a code" instead.' };
+  }
+  cache.remove(key);
+  return startSession_(email);
 }
 /* token -> { email, name, phone } or null */
 function who_(token) {
@@ -289,7 +329,7 @@ function who_(token) {
   }
   const acc = tabOf_('Accounts').getDataRange().getValues().find((x, i) => i && x[0] === email);
   return { email: email, name: acc ? String(acc[1]) : '', phone: acc ? String(acc[2]).replace(/^'/, '') : '',
-    delivery: acc ? String(acc[6] || '') : '', address: acc ? String(acc[7] || '') : '' };
+    delivery: acc ? String(acc[6] || '') : '', address: acc ? String(acc[7] || '') : '', hasPassword: !!(acc && acc[8]) };
 }
 function endSession_(token) {
   const h = sha_(token), sh = tabOf_('Sessions'), r = rowOf_(sh, 1, h);

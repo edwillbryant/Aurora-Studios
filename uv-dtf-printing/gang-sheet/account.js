@@ -25,7 +25,7 @@ async function call(o) {
   return j;
 }
 function remember(j) {
-  acct = { token: j.token || acct.token, email: j.account.email, name: j.account.name, phone: j.account.phone, delivery: j.account.delivery || "", address: j.account.address || "" };
+  acct = { token: j.token || acct.token, email: j.account.email, name: j.account.name, phone: j.account.phone, delivery: j.account.delivery || "", address: j.account.address || "", hasPassword: !!j.account.hasPassword };
   try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch (e) {}
   if (j.designs) list = j.designs;
 }
@@ -101,22 +101,66 @@ function ask(title, text, def, okLabel) {
 function openSignIn(then) {
   afterSignIn = then || null;
   show(`<h3>Sign in</h3>
-    <p class="muted">Sign in to keep your gang sheets and order them again later. We'll email you a 6-digit code, so there's no password to remember.</p>
+    <p class="muted">Sign in to keep your gang sheets and order them again later.</p>
     <form id="siEmail"><label>Your email<input name="email" type="email" autocomplete="email" required value="${esc($("form").email.value || "")}"></label>
+    <label>Password <span class="muted" style="font-weight:400">(only if you've set one)</span><input name="pw" type="password" autocomplete="current-password"></label>
     <p class="err" hidden></p>
-    <div class="cfbtns"><button class="btn" type="submit">Email me a code</button></div></form>`);
-  const f = $("siEmail");
+    <div class="cfbtns"><button class="btn ghost" type="button" id="siCodeBtn">Email me a code</button><button class="btn" type="submit" id="siPwBtn">Sign in</button></div>
+    <p class="muted" style="margin:.7rem 0 0;font-size:.85rem">No password yet, or forgot it? Tap <b>Email me a code</b> and we'll send a 6-digit code to your email.</p></form>`);
+  const f = $("siEmail"), err = f.querySelector(".err");
   f.email.focus();
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const email = f.email.value.trim(), btn = f.querySelector("button"), err = f.querySelector(".err");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.textContent = "Please type a valid email address."; err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = "Sending…";
+  const bad = t => { err.textContent = t; err.hidden = false; };
+  const emailOk = () => { const v = f.email.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { bad("Please type a valid email address."); return ""; } return v; };
+  $("siCodeBtn").onclick = async () => {
+    err.hidden = true; const email = emailOk(); if (!email) return;
+    const btn = $("siCodeBtn"); btn.disabled = true; btn.textContent = "Sending…";
     try {
       const j = await call({ action: "login_start", email });
       if (!j.ok) throw new Error(j.error);
       askCode(email);
-    } catch (ex) { err.textContent = ex.message || "Couldn't send the code. Please try again."; err.hidden = false; btn.disabled = false; btn.textContent = "Email me a code"; }
+    } catch (ex) { bad(ex.message || "Couldn't send the code. Please try again."); btn.disabled = false; btn.textContent = "Email me a code"; }
+  };
+  f.onsubmit = async e => {
+    e.preventDefault(); err.hidden = true;
+    const email = emailOk(); if (!email) return;
+    if (!f.pw.value) return $("siCodeBtn").click();   // no password typed: send a code
+    const btn = $("siPwBtn"); btn.disabled = true; btn.textContent = "Checking…";
+    try {
+      const j = await call({ action: "login_password", email, password: f.pw.value });
+      if (!j.ok) throw new Error(j.error);
+      signedIn(j, false);
+    } catch (ex) { bad(ex.message); btn.disabled = false; btn.textContent = "Sign in"; }
+  };
+}
+function signedIn(j, viaCode) {
+  remember(j); paint();
+  const then = afterSignIn; afterSignIn = null;
+  const finish = () => { if (then) then(); else { dlg.close(); note(`✓ Signed in as ${acct.email}.`); } };
+  if (viaCode && !j.account.hasPassword) return offerPassword(finish);
+  finish();
+}
+/* After signing in with a code: offer a password for next time (optional). */
+function offerPassword(done, change) {
+  show(`<h3>${change ? "Change your password" : "Set a password for next time?"}</h3>
+    <p class="muted">${change ? "Type a new password for " + esc(acct.email) + "." : "You're signed in. If you like, choose a password so next time you can sign in without waiting for an email. You can always use an emailed code instead."}</p>
+    <form id="pwF"><label>New password <span class="muted" style="font-weight:400">(at least 6 characters)</span><input name="pw" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label><input type="checkbox" id="pwShow" style="width:auto;display:inline;margin:0 .4rem 0 0">Show password</label>
+    <p class="err" hidden></p>
+    <div class="cfbtns"><button class="btn ghost" type="button" id="pwSkip">${change ? "Cancel" : "Not now"}</button><button class="btn" type="submit">Save password</button></div></form>`);
+  const f = $("pwF"), err = f.querySelector(".err");
+  f.pw.focus();
+  $("pwShow").onchange = () => { f.pw.type = $("pwShow").checked ? "text" : "password"; };
+  $("pwSkip").onclick = () => done();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (f.pw.value.length < 6) { err.textContent = "Please use at least 6 characters."; err.hidden = false; return; }
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const j = await call({ action: "set_password", token: acct.token, password: f.pw.value });
+      if (!j.ok) throw new Error(j.error);
+      acct.hasPassword = true; try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch (e) {}
+      done(); note("✓ Password saved. Next time, sign in with your email and password.");
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; btn.textContent = "Save password"; }
   };
 }
 function askCode(email) {
@@ -135,9 +179,7 @@ function askCode(email) {
     try {
       const j = await call({ action: "login_verify", email, code: f.code.value });
       if (!j.ok) throw new Error(j.error);
-      remember(j); paint();
-      const then = afterSignIn; afterSignIn = null;
-      if (then) then(); else { dlg.close(); note(`✓ Signed in as ${acct.email}.`); }
+      signedIn(j, true);
     } catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; btn.textContent = "Sign in"; }
   };
 }
@@ -155,12 +197,14 @@ const day = iso => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", m
 function drawMine(msg) {
   show(`<h3>My designs</h3>
     <p class="muted">${list.length ? "Open a sheet to change it or order it again. Designs are kept for 6 months after you last open or order them." : "Nothing saved yet. Build a sheet, then tap <b>Save to My designs</b>. Every sheet you order while signed in is saved here too."}</p>
+    <p class="muted" style="font-size:.85rem;margin:.3rem 0 0">Signed in as ${esc(acct.email)} · <button type="button" class="linkbtn" id="pwLink" style="color:var(--wine)">${acct.hasPassword ? "Change password" : "Set a password"}</button></p>
     ${msg ? `<p class="okmsg">${esc(msg)}</p>` : ""}
     <div class="mine">${list.map(d => `<div class="md" data-id="${esc(d.id)}">
       <div class="mt">${d.thumb ? `<img alt="" src="${esc(d.thumb)}">` : ""}</div>
       <div class="mi"><b class="tt"></b><span class="muted">${esc(d.sheet)} · ${d.count} design${d.count === 1 ? "" : "s"}${d.order ? ` · ordered (${esc(d.order)})` : ""}</span>
       <span class="muted">Saved ${day(d.used)} · kept until ${day(d.keepUntil)}</span>
       <span class="acts"><button type="button" class="btn small" data-a="open">Open</button><button type="button" class="btn small ghost" data-a="ren">Rename</button><button type="button" class="btn small ghost del" data-a="del">Delete</button></span></div></div>`).join("")}</div>`);
+  $("pwLink").onclick = () => offerPassword(() => drawMine(), acct.hasPassword);
   body.querySelectorAll(".md").forEach(el => { el.querySelector(".tt").textContent = list.find(d => d.id === el.dataset.id).title; });
   body.onclick = async e => {
     const a = e.target.dataset.a, el = e.target.closest(".md"); if (!a || !el) return;
@@ -314,9 +358,16 @@ async function mock(o) {
     case "login_verify": {
       if (String(o.code).replace(/\D/g, "") !== "123456") return { ok: false, error: "That code is not right. Please check the email and try again." };
       acct = { token: "preview", email: o.email.toLowerCase() };
-      return { ok: true, token: "preview", account: { email: acct.email, name: "", phone: "" }, designs: mine() };
+      return { ok: true, token: "preview", account: { email: acct.email, name: "", phone: "", hasPassword: !!(db.pw || {})[acct.email] }, designs: mine() };
     }
-    case "me": return { ok: true, account: { email, name: acct.name || "", phone: acct.phone || "" }, designs: mine() };
+    case "me": return { ok: true, account: { email, name: acct.name || "", phone: acct.phone || "", hasPassword: !!(db.pw || {})[email] }, designs: mine() };
+    case "set_password": db.pw = db.pw || {}; db.pw[email] = o.password; mockSave(db); return { ok: true };
+    case "login_password": {
+      const e2 = String(o.email).toLowerCase();
+      if (!(db.pw || {})[e2] || db.pw[e2] !== o.password) return { ok: false, error: "That email and password don't match. If you haven't set a password yet, or forgot it, tap \"Email me a code\" instead." };
+      acct = { token: "preview", email: e2 };
+      return { ok: true, token: "preview", account: { email: e2, name: "", phone: "", hasPassword: true }, designs: mine() };
+    }
     case "logout": return { ok: true };
     case "save_design": {
       const id = o.designId && db.designs[o.designId] ? o.designId : "D" + Date.now();
