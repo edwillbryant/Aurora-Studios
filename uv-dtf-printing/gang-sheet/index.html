@@ -110,7 +110,7 @@ button{font:inherit}
 .safe{position:absolute;border:1px dashed rgba(122,31,43,.55);pointer-events:none;z-index:0}
 .sheet{position:relative;border:1px solid #9b8466;box-shadow:0 4px 14px rgba(0,0,0,.25);overflow:hidden;touch-action:pan-y}
 .item{position:absolute;touch-action:none;cursor:grab;outline:1px dashed rgba(59,36,24,.35)}
-.item img{position:absolute;left:50%;top:50%;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.item img{position:absolute;left:50%;top:50%;max-width:none;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .item.sel{outline:2px solid var(--wine);z-index:3}
 .item.bad{outline:2px solid var(--bad);background:rgba(179,38,30,.12)}
 .item .h{position:absolute;right:-12px;bottom:-12px;width:24px;height:24px;border-radius:50%;background:var(--wine);border:2px solid #fff;touch-action:none;cursor:nwse-resize;display:none}
@@ -228,6 +228,7 @@ footer a{color:var(--cream-text)}
             <button class="btn small ghost" type="button" id="redo" disabled title="Redo (Ctrl+Y)">Redo &#8631;</button>
             <button class="btn small ghost" type="button" id="arrange">Auto arrange</button>
             <button class="btn small ghost" type="button" id="clear">Clear sheet</button>
+            <label class="nest" title="Designs may be turned on their side to fit into leftover space"><input type="checkbox" id="nest" checked> Turn designs to fit more (nesting)</label>
             <span class="muted" id="fillInfo"></span>
           </div>
           <div class="sel-tools" id="selTools" hidden>
@@ -666,43 +667,49 @@ function naturalSize(im) {
 function overlaps(a, b, gap = 0) {
   return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 }
+const nestOn = () => $("nest").checked;
 function findSpot(w, h, others) {
-  const m = set("margin_mm"), gap = set("gap_mm"), step = 2;
-  for (let y = m; y + h <= sheetH() - m + 0.01; y += step)
-    for (let x = m; x + w <= sheetW() - m + 0.01; x += step) {
-      const c = { x, y, w, h };
-      const hit = others.find(o => overlaps(c, o, gap));
-      if (!hit) return { x, y };
-      x = Math.max(x, hit.x + hit.w + gap - step); // jump past the item we hit
-    }
+  // Tries every spot that touches the border or the edge of another design (plus the gap),
+  // and returns the highest one, then the furthest left. Designs end up packed tightly.
+  const m = set("margin_mm"), gap = set("gap_mm"), W = sheetW() - m, H = sheetH() - m;
+  const r = v => Math.round(v * 100) / 100;
+  const xs = [...new Set([m, ...others.map(o => r(o.x + o.w + gap))])].filter(x => x + w <= W + 0.01).sort((p, q) => p - q);
+  const ys = [...new Set([m, ...others.map(o => r(o.y + o.h + gap))])].filter(y => y + h <= H + 0.01).sort((p, q) => p - q);
+  for (const y of ys) for (const x of xs) {
+    const c = { x, y, w, h };
+    if (!others.some(o => overlaps(c, o, gap - 0.01))) return { x, y };
+  }
   return null;
+}
+function bestSpot(w, h, others, nest) {
+  // nesting: also try the design turned a quarter, and use whichever sits higher (then further left)
+  const a = findSpot(w, h, others);
+  if (!nest || Math.abs(w - h) < 0.5) return a && { ...a, turn: false };
+  const b = findSpot(h, w, others);
+  if (!b) return a && { ...a, turn: false };
+  if (!a || b.y < a.y - 0.01 || (Math.abs(b.y - a.y) <= 0.01 && b.x < a.x - 0.01)) return { ...b, turn: true };
+  return { ...a, turn: false };
 }
 function addItem(imgId, from, onlyIfFits) {
   const im = images[imgId];
   const sz = from ? { w: from.w, h: from.h } : naturalSize(im);
-  const spot = findSpot(sz.w, sz.h, items);
+  const spot = bestSpot(sz.w, sz.h, items, nestOn());
   if (!spot && onlyIfFits) return false;
   const it = { id: "t" + nextId++, img: imgId, w: sz.w, h: sz.h, rot: from ? from.rot : 0, x: set("margin_mm"), y: set("margin_mm") };
-  if (spot) Object.assign(it, spot); else alertMsg("There's no free space left on this sheet. Choose a bigger sheet, make designs smaller, or overlap will be shown in red.");
+  if (spot) { if (spot.turn) { [it.w, it.h] = [it.h, it.w]; it.rot = (it.rot + 90) % 360; } it.x = spot.x; it.y = spot.y; }
+  else alertMsg("There's no free space left on this sheet. Choose a bigger sheet, make designs smaller, or overlap will be shown in red.");
   items.push(it); selId = it.id;
   return !!spot;
 }
 function autoArrange() {
-  const m = set("margin_mm"), gap = set("gap_mm"), W = sheetW() - 2 * m;
-  const order = [...items].sort((a, b) => b.h - a.h || b.w - a.w);
-  let x = 0, y = 0, rowH = 0;
+  // biggest designs first, each into the highest free spot; with nesting on, a design may be turned to fit
+  const m = set("margin_mm"), order = [...items].sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h);
   const placed = [];
   for (const it of order) {
-    // try to rotate tall designs onto their side when that fits the row better
-    if (x + it.w > W && x + it.h <= W && it.w <= rowH) rotateItem(it);
-    if (x > 0 && x + it.w > W) { x = 0; y += rowH + gap; rowH = 0; }
-    it.x = m + x; it.y = m + y; x += it.w + gap; rowH = Math.max(rowH, it.h);
+    const sp = bestSpot(it.w, it.h, placed, nestOn());
+    if (sp) { if (sp.turn) { [it.w, it.h] = [it.h, it.w]; it.rot = (it.rot + 90) % 360; } it.x = sp.x; it.y = sp.y; }
+    else { it.x = m; it.y = m; }   // no room: shown in red as overlapping
     placed.push(it);
-  }
-  // pull each design up into any gap above it
-  for (const it of placed) {
-    const others = placed.filter(o => o !== it);
-    while (it.y - 1 >= m && !others.some(o => overlaps({ ...it, y: it.y - 1 }, o, gap))) it.y -= 1;
   }
 }
 function rotateItem(it) {

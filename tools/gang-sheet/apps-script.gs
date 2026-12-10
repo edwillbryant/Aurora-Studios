@@ -28,7 +28,7 @@ function setup() {
   ]);
   tab_(ss, 'Settings', [
     ['Setting', 'Value', 'What it does'],
-    ['gap_mm', 3, 'Space (mm) Auto arrange leaves between designs'],
+    ['gap_mm', 1, 'Space (mm) Auto arrange leaves between designs'],
     ['margin_mm', 5, 'Empty border (mm) around the edge of the sheet'],
     ['min_dpi', 300, 'Warn the customer when a design is below this DPI at its printed size'],
     ['print_dpi', 300, 'Resolution of the print file'],

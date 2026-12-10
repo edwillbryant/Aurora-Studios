@@ -16,7 +16,7 @@ AURORA_GANG.DEFAULTS = {
     { name: "1 metre", width_cm: 30, height_cm: 100, price: 325 }
   ],
   settings: {
-    gap_mm: 3,             // space left between designs by Auto arrange
+    gap_mm: 1,             // space left between designs by Auto arrange
     margin_mm: 5,          // empty border around the sheet edge
     min_dpi: 300,          // warn when a design is stretched below this quality (the printer needs 300 DPI)
     print_dpi: 300,        // resolution of the print file we create
