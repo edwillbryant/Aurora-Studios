@@ -102,6 +102,10 @@ button{font:inherit}
 .sel-tools{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:.4rem;font-size:.9rem}
 .sel-tools input{width:4.6rem;font:inherit;padding:.25rem .35rem;border:1px solid var(--ink-soft);border-radius:6px}
 .sheet-wrap{position:relative;padding:22px 0 0 22px}
+.sheet-wrap.zoomed{overflow:auto;max-height:75vh;border:1px solid var(--parch-2);border-radius:6px;-webkit-overflow-scrolling:touch}
+.sheet-wrap.zoomed .sheet{touch-action:pan-x pan-y}
+.zoom{display:inline-flex;gap:.2rem;align-items:center}
+.zoom .btn{min-width:2.2rem}
 .ruler-x,.ruler-y{position:absolute;font-size:10px;color:var(--ink-soft);pointer-events:none}
 .ruler-x{left:22px;right:0;top:0;height:20px}
 .ruler-y{top:22px;bottom:0;left:0;width:20px}
@@ -258,6 +262,7 @@ footer a{color:var(--cream-text)}
             <button class="btn small ghost" type="button" id="arrange">Auto arrange</button>
             <button class="btn small ghost" type="button" id="fillAll" title="Add copies of all your designs, at the size they are now, until the sheet is full">Fill sheet with my designs</button>
             <button class="btn small ghost" type="button" id="clear">Clear sheet</button>
+            <span class="zoom" role="group" aria-label="Zoom"><button class="btn small ghost" type="button" id="zOut" aria-label="Zoom out" disabled>&#8722;</button><button class="btn small ghost" type="button" id="zFit" title="Show the whole sheet">&#128269; <span id="zPct">100%</span></button><button class="btn small ghost" type="button" id="zIn" aria-label="Zoom in">+</button></span>
             <label class="nest" title="Designs may be turned on their side to fit into leftover space"><input type="checkbox" id="nest" checked> Turn designs to fit more (nesting)</label>
             <span class="muted" id="fillInfo"></span>
           </div>
@@ -830,9 +835,29 @@ function itemDpi(it) {
 }
 
 /* ---------------- drawing ---------------- */
+/* Zoom (magnify): 100% shows the whole sheet width; bigger zooms scroll inside the box */
+const ZOOMS = [1, 1.5, 2, 3, 4];
+let zoomI = 0, fitScale = 1;
+function setZoom(i) {
+  const w = $("sheetWrap"), old = scale;
+  // keep the selected design (or the middle of what you see) in the same place
+  const sel = selItem && selItem();
+  const cx = sel ? (sel.x + sel.w / 2) * old : (w.scrollLeft + w.clientWidth / 2 - 22);
+  const cy = sel ? (sel.y + sel.h / 2) * old : (w.scrollTop + w.clientHeight / 2 - 22);
+  zoomI = Math.max(0, Math.min(ZOOMS.length - 1, i));
+  w.classList.toggle("zoomed", zoomI > 0);
+  layoutSheet();
+  const k = scale / old;
+  w.scrollLeft = cx * k + 22 - w.clientWidth / 2; w.scrollTop = cy * k + 22 - w.clientHeight / 2;
+}
+$("zIn").onclick = () => setZoom(zoomI + 1);
+$("zOut").onclick = () => setZoom(zoomI - 1);
+$("zFit").onclick = () => setZoom(0);
 function layoutSheet() {
   const avail = $("sheetWrap").clientWidth - 24;
-  scale = avail / sheetW();
+  scale = avail / sheetW() * ZOOMS[zoomI];
+  $("zPct").textContent = Math.round(ZOOMS[zoomI] * 100) + "%";
+  $("zIn").disabled = zoomI === ZOOMS.length - 1; $("zOut").disabled = zoomI === 0;
   sheetEl.style.width = sheetW() * scale + "px";
   sheetEl.style.height = sheetH() * scale + "px";
   // rulers in mm: every 50 mm (every 100 mm on long sheets)
