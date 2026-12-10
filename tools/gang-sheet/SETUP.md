@@ -27,3 +27,21 @@ The page `/uv-dtf-printing/gang-sheet/` lets customers upload designs, arrange t
 - The print file is a transparent PNG at 300 DPI for every sheet size (the DPI is stored in the file). The original designs are saved beside it when they fit (Google takes about 50 MB per order).
 - The order price is always recalculated from the Sizes tab, so it can't be changed from the browser.
 - Google's free limits (about 100 emails a day, 15 GB Drive) are far more than needed. Clear old order folders from Drive now and then.
+
+## Customer accounts (My designs)
+
+Customers can sign in on the gang sheet page with their email and a 6-digit code (no passwords). Signed-in customers can save sheets to **My designs**, open them again later to change or reorder them, and every sheet they order while signed in is saved there too.
+
+To switch it on (one time):
+
+1. Paste the new `apps-script.gs` over the old one in the Apps Script project and press **Save**.
+2. Choose **setupCleanup** in the function list and press **Run** (allow the permission Google asks for). This adds the **Accounts**, **Sessions** and **Designs** tabs, the `keep_designs_months` setting (6) and a nightly clean-up.
+3. **Deploy > Manage deployments > Edit > Version: New version > Deploy**, so the URL stays the same.
+
+Day to day:
+
+- **Accounts** tab: one row per customer (email, name, WhatsApp, when they joined, designs saved).
+- **Designs** tab: every saved sheet. Files are in Drive under **Aurora customer designs / customer email / design**. Don't edit the last two columns.
+- **How long designs are kept:** `keep_designs_months` in **Settings**. A design is deleted that many months after it was last opened or ordered. The clean-up runs every night at about 2 am.
+- **Orders** tab: the **Account** column shows the email of a signed-in customer.
+- Sign-in codes are emails too, so they count toward Google's limit of about 100 emails a day.

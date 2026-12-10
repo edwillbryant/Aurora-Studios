@@ -37,8 +37,9 @@ function setup() {
     ['note', '', 'Optional short note shown under the price (e.g. a special or a holiday cut-off)']
   ]);
   tab_(ss, 'Orders', [
-    ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'To pay (R)', 'Designs', 'Notes', 'Files', 'Status', 'Delivery cost (R)']
+    ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'To pay (R)', 'Designs', 'Notes', 'Files', 'Status', 'Delivery cost (R)', 'Account']
   ]);
+  accountTabs_(ss);
   folder_();
 }
 
@@ -78,11 +79,17 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  let o;
+  try { o = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request.' }); }
+  if (o.action && o.action !== 'order') {
+    try { return json_(account_(o)); }
+    catch (err) { return json_({ ok: false, error: err.message || 'Sorry, something went wrong. Please try again.' }); }
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const o = JSON.parse(e.postData.contents);
     const c = o.customer || {};
+    const acct = o.token ? who_(o.token) : null;   // signed-in customer (optional)
     if (!c.name || !c.phone) return json_({ ok: false, error: 'Please add your name and WhatsApp number.' });
 
     // Never trust the price sent by the browser: look it up in the Sizes tab.
@@ -97,6 +104,7 @@ function doPost(e) {
     const ss = ss_();
     const orders = ss.getSheetByName('Orders');
     if (orders.getRange(1, 15).getValue() === '') orders.getRange(1, 15).setValue('Delivery cost (R)').setFontWeight('bold');
+    if (orders.getRange(1, 16).getValue() === '') orders.getRange(1, 16).setValue('Account').setFontWeight('bold');
     const tz = Session.getScriptTimeZone();
     const no = (o.test ? 'TEST-' : '') + 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-' + String(orders.getLastRow()).padStart(3, '0');
 
@@ -111,7 +119,17 @@ function doPost(e) {
     dir.createFile('layout.json', JSON.stringify({ order: no, sheet: size, qty: qty, designs: (o.designs || []).map(d => ({ id: d.id, name: d.name, px: d.px })), layout: o.layout }, null, 2), 'application/json');
 
     orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
-      (o.layout || []).length, c.notes || '', dir.getUrl(), o.test ? 'TEST (ignore)' : 'New', ship]);
+      (o.layout || []).length, c.notes || '', dir.getUrl(), o.test ? 'TEST (ignore)' : 'New', ship, acct ? acct.email : '']);
+
+    // Signed-in customers: keep this sheet in "My designs" so they can order it again.
+    let savedId = '';
+    if (acct) {
+      try {
+        touchAccount_(acct.email, { name: c.name, phone: c.phone });
+        savedId = saveDesign_(acct.email, { title: o.title || (size.name + ' sheet, order ' + no), sheet: o.sheet, qty: qty, layout: o.layout,
+          designs: (o.designs || []).filter(d => d.b64), thumb: o.thumb, order: no, designId: o.designId });
+      } catch (err) { console.warn('Could not save design for ' + acct.email + ': ' + err.message); }
+    }
 
     const html =
       (o.test ? '<p style="color:#b45309"><b>TEST ORDER: sent from the test link. Do not print.</b></p>' : '') +
@@ -128,7 +146,7 @@ function doPost(e) {
       '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>';
     MailApp.sendEmail({ to: SHOP_EMAIL, subject: (o.test ? '[TEST] ' : '') + 'Gang sheet order ' + no + ' from ' + c.name + ' (R' + total + ')', htmlBody: html, replyTo: c.email || SHOP_EMAIL });
 
-    return json_({ ok: true, order: no, total: total, deposit: deposit });
+    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId });
   } catch (err) {
     return json_({ ok: false, error: 'Sorry, the order could not be saved (' + err.message + ').' });
   } finally {
@@ -148,3 +166,263 @@ function deliveryFee_(opts, chosen) {
 
 function esc_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function waNumber_(p) { const d = String(p).replace(/\D/g, ''); return d.startsWith('0') ? '27' + d.slice(1) : d; }
+
+/* ======================================================================
+   CUSTOMER ACCOUNTS: sign in with an emailed code, keep designs to reuse.
+   Tabs: "Accounts" (one row per customer), "Sessions" (who is signed in),
+   "Designs" (saved gang sheets). Files: Drive / Aurora customer designs.
+   Settings tab: keep_designs_months (default 6) = how long an unused design is kept.
+   Run "setupCleanup" once from the editor to delete old designs every night.
+   ====================================================================== */
+const DESIGNS_FOLDER = 'Aurora customer designs';
+const SESSION_DAYS = 90;          // how long a customer stays signed in on a device
+const CODE_MINUTES = 15;          // how long an emailed code works
+const MAX_DESIGNS = 30;           // most saved designs per customer
+
+function accountTabs_(ss) {
+  tab_(ss, 'Accounts', [['Email', 'Name', 'WhatsApp', 'Created', 'Last sign-in', 'Designs saved']]);
+  tab_(ss, 'Sessions', [['Token (hashed)', 'Email', 'Expires']]);
+  tab_(ss, 'Designs', [['Design', 'Email', 'Name', 'Saved', 'Last used', 'Sheet', 'Number of designs', 'Folder', 'Order', 'Preview (do not edit)', 'Sheet details (do not edit)']]);
+  if (!ss.getSheetByName('Settings').getDataRange().getValues().some(r => r[0] === 'keep_designs_months'))
+    ss.getSheetByName('Settings').appendRow(['keep_designs_months', 6, 'Months a saved customer design is kept after it was last used or ordered']);
+}
+function tabOf_(name) {
+  const ss = ss_();
+  let sh = ss.getSheetByName(name);
+  if (!sh) { accountTabs_(ss); sh = ss.getSheetByName(name); }
+  return sh;
+}
+function sha_(t) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t), Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+}
+function normEmail_(e) { return String(e || '').trim().toLowerCase(); }
+function validEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
+function rowOf_(sh, col, value) {
+  const vals = sh.getRange(1, col, Math.max(1, sh.getLastRow()), 1).getValues();
+  for (let i = 1; i < vals.length; i++) if (String(vals[i][0]) === String(value)) return i + 1;
+  return 0;
+}
+
+/* Every account request comes here: { action, ... }. */
+function account_(o) {
+  switch (o.action) {
+    case 'login_start': return loginStart_(o.email);
+    case 'login_verify': return loginVerify_(o.email, o.code);
+  }
+  const me = who_(o.token);
+  if (!me) return { ok: false, signedOut: true, error: 'Please sign in again.' };
+  switch (o.action) {
+    case 'me': return { ok: true, account: me, designs: listDesigns_(me.email) };
+    case 'logout': endSession_(o.token); return { ok: true };
+    case 'profile': touchAccount_(me.email, { name: o.name, phone: o.phone }); return { ok: true };
+    case 'save_design': {
+      const lock = LockService.getScriptLock(); lock.waitLock(30000);
+      try { return { ok: true, id: saveDesign_(me.email, o), designs: listDesigns_(me.email) }; } finally { lock.releaseLock(); }
+    }
+    case 'get_design': return getDesign_(me.email, o.id);
+    case 'get_image': return getImage_(me.email, o.id, o.file);
+    case 'delete_design': deleteDesign_(me.email, o.id); return { ok: true, designs: listDesigns_(me.email) };
+    case 'rename_design': renameDesign_(me.email, o.id, o.title); return { ok: true, designs: listDesigns_(me.email) };
+  }
+  return { ok: false, error: 'Unknown request.' };
+}
+
+/* ---- sign in with a 6-digit code ---- */
+function loginStart_(email) {
+  email = normEmail_(email);
+  if (!validEmail_(email)) return { ok: false, error: 'Please type a valid email address.' };
+  const cache = CacheService.getScriptCache();
+  const sent = Number(cache.get('sent:' + email) || 0);
+  if (sent >= 5) return { ok: false, error: 'Too many codes sent to this email. Please try again in an hour.' };
+  cache.put('sent:' + email, String(sent + 1), 3600);
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  cache.put('code:' + email, JSON.stringify({ h: sha_(email + ':' + code), tries: 0 }), CODE_MINUTES * 60);
+  MailApp.sendEmail({
+    to: email, name: 'Aurora Studios',
+    subject: code + ' is your Aurora Studios sign-in code',
+    htmlBody: '<p>Hi,</p><p>Your code to sign in to Aurora Studios is:</p>' +
+      '<p style="font-size:28px;font-weight:bold;letter-spacing:6px">' + code + '</p>' +
+      '<p>It works for ' + CODE_MINUTES + ' minutes. If you didn\'t ask for it, you can ignore this email.</p>' +
+      '<p>Aurora Studios<br>aurorastudiosvaal.co.za</p>'
+  });
+  return { ok: true };
+}
+function loginVerify_(email, code) {
+  email = normEmail_(email);
+  const cache = CacheService.getScriptCache();
+  const raw = cache.get('code:' + email);
+  if (!raw) return { ok: false, error: 'That code has expired. Please ask for a new one.' };
+  const rec = JSON.parse(raw);
+  if (rec.h !== sha_(email + ':' + String(code || '').replace(/\D/g, ''))) {
+    rec.tries++;
+    if (rec.tries >= 5) { cache.remove('code:' + email); return { ok: false, error: 'Too many wrong tries. Please ask for a new code.' }; }
+    cache.put('code:' + email, JSON.stringify(rec), CODE_MINUTES * 60);
+    return { ok: false, error: 'That code is not right. Please check the email and try again.' };
+  }
+  cache.remove('code:' + email);
+  const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    tabOf_('Sessions').appendRow([sha_(token), email, new Date(Date.now() + SESSION_DAYS * 864e5)]);
+    touchAccount_(email, { login: true });
+  } finally { lock.releaseLock(); }
+  const me = who_(token);
+  return { ok: true, token: token, account: me, designs: listDesigns_(email) };
+}
+/* token -> { email, name, phone } or null */
+function who_(token) {
+  if (!token) return null;
+  const h = sha_(token);
+  const cache = CacheService.getScriptCache();
+  let email = cache.get('tok:' + h);
+  if (!email) {
+    const rows = tabOf_('Sessions').getDataRange().getValues();
+    const r = rows.find((x, i) => i && x[0] === h && new Date(x[2]) > new Date());
+    if (!r) return null;
+    email = r[1];
+    cache.put('tok:' + h, email, 21600);
+  }
+  const acc = tabOf_('Accounts').getDataRange().getValues().find((x, i) => i && x[0] === email);
+  return { email: email, name: acc ? String(acc[1]) : '', phone: acc ? String(acc[2]).replace(/^'/, '') : '' };
+}
+function endSession_(token) {
+  const h = sha_(token), sh = tabOf_('Sessions'), r = rowOf_(sh, 1, h);
+  if (r) sh.deleteRow(r);
+  CacheService.getScriptCache().remove('tok:' + h);
+}
+function touchAccount_(email, info) {
+  const sh = tabOf_('Accounts'); let r = rowOf_(sh, 1, email);
+  if (!r) { sh.appendRow([email, '', '', new Date(), new Date(), 0]); r = sh.getLastRow(); }
+  if (info.name) sh.getRange(r, 2).setValue(String(info.name).slice(0, 80));
+  if (info.phone) sh.getRange(r, 3).setValue("'" + String(info.phone).slice(0, 30));
+  if (info.login) sh.getRange(r, 5).setValue(new Date());
+}
+
+/* ---- saved designs ---- */
+function designsFolder_() {
+  const it = DriveApp.getFoldersByName(DESIGNS_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(DESIGNS_FOLDER);
+}
+function customerFolder_(email) {
+  const root = designsFolder_(), it = root.getFoldersByName(email);
+  return it.hasNext() ? it.next() : root.createFolder(email);
+}
+function listDesigns_(email) {
+  const keep = keepMonths_();
+  return tabOf_('Designs').getDataRange().getValues().slice(1).filter(r => r[1] === email)
+    .map(r => {
+      const info = JSON.parse(r[10] || '{}');
+      const last = new Date(r[4]);
+      const until = new Date(last); until.setMonth(until.getMonth() + keep);
+      return { id: r[0], title: String(r[2]), saved: new Date(r[3]).toISOString(), used: last.toISOString(), keepUntil: until.toISOString(),
+        sheet: String(r[5]), count: Number(r[6]) || 0, order: String(r[8] || ''), thumb: String(r[9] || ''), qty: info.qty || 1 };
+    })
+    .sort((a, b) => b.used.localeCompare(a.used));
+}
+function keepMonths_() {
+  const v = Number(config_().settings.keep_designs_months);
+  return v > 0 ? v : 6;
+}
+/* d: { title, sheet:{name,...}, qty, layout:[...], designs:[{id,name,type,px,b64}], thumb, order, designId } */
+function saveDesign_(email, d) {
+  const sh = tabOf_('Designs');
+  const layout = (d.layout || []).filter(l => l && l.design);
+  if (!layout.length) throw new Error('This sheet is empty.');
+  let id = d.designId && rowOf_(sh, 1, d.designId) && sh.getRange(rowOf_(sh, 1, d.designId), 2).getValue() === email ? d.designId : '';
+  // A design re-saved from "My designs" replaces the old copy; otherwise it is new.
+  if (!id) {
+    const count = sh.getDataRange().getValues().filter((r, i) => i && r[1] === email).length;
+    if (count >= MAX_DESIGNS) throw new Error('You have ' + MAX_DESIGNS + ' saved designs. Please delete one in My designs first.');
+    id = 'D' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
+  }
+  const row = rowOf_(sh, 1, id);
+  const used = new Set(layout.map(l => l.design));
+  if ([...used].some(k => !(d.designs || []).some(x => x.id === k && (x.b64 || (x.file && row)))))
+    throw new Error('Some images were missing. Please try again.');
+  const dir = row ? DriveApp.getFolderById(sh.getRange(row, 8).getValue()) : customerFolder_(email).createFolder(id);
+  const files = {};
+  (d.designs || []).forEach(x => {
+    if (!used.has(x.id) || files[x.id]) return;
+    const meta = { name: String(x.name || 'design').slice(0, 80), type: x.type || 'image/png', px: x.px };
+    if (x.b64) {
+      const f = dir.createFile(Utilities.newBlob(Utilities.base64Decode(x.b64), meta.type, meta.name));
+      files[x.id] = Object.assign(meta, { file: f.getId() });
+    } else if (x.file && row) {
+      // an image that was already saved in this design and hasn't changed
+      const f = DriveApp.getFileById(x.file), p = f.getParents();
+      if (p.hasNext() && p.next().getId() === dir.getId()) files[x.id] = Object.assign(meta, { file: x.file });
+    }
+  });
+  if (Object.keys(files).length < used.size) throw new Error('Some images were missing. Please try again.');
+  // tidy up: drop images this design no longer uses, and the old layout
+  const keep = new Set(Object.keys(files).map(k => files[k].file));
+  const it = dir.getFiles();
+  while (it.hasNext()) { const f = it.next(); if (!keep.has(f.getId())) f.setTrashed(true); }
+  const info = { sheet: d.sheet, qty: d.qty || 1, layout: layout, images: files };
+  dir.createFile('layout.json', JSON.stringify(info), 'application/json');
+  const thumb = String(d.thumb || '').length < 45000 ? String(d.thumb || '') : '';
+  const title = String(d.title || 'My gang sheet').slice(0, 80);
+  const sheetName = String((d.sheet && d.sheet.name) || '');
+  const now = new Date();
+  const small = JSON.stringify({ qty: info.qty });
+  if (row) {
+    sh.getRange(row, 3, 1, 9).setValues([[title, sh.getRange(row, 4).getValue(), now, sheetName, layout.length, dir.getId(), d.order || sh.getRange(row, 9).getValue(), thumb, small]]);
+  } else {
+    sh.appendRow([id, email, title, now, now, sheetName, layout.length, dir.getId(), d.order || '', thumb, small]);
+    const acc = tabOf_('Accounts'), ar = rowOf_(acc, 1, email);
+    if (ar) acc.getRange(ar, 6).setValue(Number(acc.getRange(ar, 6).getValue() || 0) + 1);
+  }
+  return id;
+}
+function designRow_(email, id) {
+  const sh = tabOf_('Designs'), r = rowOf_(sh, 1, id);
+  if (!r || sh.getRange(r, 2).getValue() !== email) throw new Error('That design was not found.');
+  return { sh: sh, r: r };
+}
+function getDesign_(email, id) {
+  const { sh, r } = designRow_(email, id);
+  sh.getRange(r, 5).setValue(new Date());   // opening it counts as using it
+  const dir = DriveApp.getFolderById(sh.getRange(r, 8).getValue());
+  const f = dir.getFilesByName('layout.json');
+  if (!f.hasNext()) throw new Error('That design could not be opened.');
+  const info = JSON.parse(f.next().getBlob().getDataAsString());
+  return { ok: true, id: id, title: String(sh.getRange(r, 3).getValue()), sheet: info.sheet, qty: info.qty, layout: info.layout, images: info.images };
+}
+function getImage_(email, id, fileId) {
+  const { sh, r } = designRow_(email, id);
+  const file = DriveApp.getFileById(fileId);
+  const parents = file.getParents();
+  if (!parents.hasNext() || parents.next().getId() !== sh.getRange(r, 8).getValue()) throw new Error('That image was not found.');
+  const b = file.getBlob();
+  return { ok: true, type: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) };
+}
+function deleteDesign_(email, id) {
+  const { sh, r } = designRow_(email, id);
+  try { DriveApp.getFolderById(sh.getRange(r, 8).getValue()).setTrashed(true); } catch (e) {}
+  sh.deleteRow(r);
+}
+function renameDesign_(email, id, title) {
+  const { sh, r } = designRow_(email, id);
+  sh.getRange(r, 3).setValue(String(title || 'My gang sheet').slice(0, 80));
+}
+
+/* Nightly clean-up: designs not used for keep_designs_months, and expired sign-ins. */
+function cleanupOldDesigns() {
+  const months = keepMonths_(), cut = new Date(); cut.setMonth(cut.getMonth() - months);
+  const sh = tabOf_('Designs'), rows = sh.getDataRange().getValues();
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (new Date(rows[i][4]) < cut) {
+      try { DriveApp.getFolderById(rows[i][7]).setTrashed(true); } catch (e) {}
+      sh.deleteRow(i + 1);
+    }
+  }
+  const ses = tabOf_('Sessions'), srows = ses.getDataRange().getValues();
+  for (let i = srows.length - 1; i >= 1; i--) if (new Date(srows[i][2]) < new Date()) ses.deleteRow(i + 1);
+}
+/* Run once from the editor: runs cleanupOldDesigns every night at about 2 am. */
+function setupCleanup() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'cleanupOldDesigns').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('cleanupOldDesigns').timeBased().everyDays(1).atHour(2).create();
+  accountTabs_(ss_());
+}
