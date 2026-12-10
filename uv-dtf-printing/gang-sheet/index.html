@@ -701,16 +701,46 @@ function addItem(imgId, from, onlyIfFits) {
   items.push(it); selId = it.id;
   return !!spot;
 }
-function autoArrange() {
-  // biggest designs first, each into the highest free spot; with nesting on, a design may be turned to fit
-  const m = set("margin_mm"), order = [...items].sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h);
-  const placed = [];
+function packOnce(order, nest) {
+  // place designs one by one into the highest free spot; returns where each went and how many didn't fit
+  const m = set("margin_mm"), placed = [], out = [];
+  let miss = 0, bottom = 0;
   for (const it of order) {
-    const sp = bestSpot(it.w, it.h, placed, nestOn());
-    if (sp) { if (sp.turn) { [it.w, it.h] = [it.h, it.w]; it.rot = (it.rot + 90) % 360; } it.x = sp.x; it.y = sp.y; }
-    else { it.x = m; it.y = m; }   // no room: shown in red as overlapping
-    placed.push(it);
+    const sp = bestSpot(it.w, it.h, placed, nest);
+    if (!sp) { miss++; out.push({ it, x: m, y: m, w: it.w, h: it.h, rot: it.rot }); continue; }
+    const r = sp.turn ? { it, x: sp.x, y: sp.y, w: it.h, h: it.w, rot: (it.rot + 90) % 360 } : { it, x: sp.x, y: sp.y, w: it.w, h: it.h, rot: it.rot };
+    placed.push(r); out.push(r); bottom = Math.max(bottom, r.y + r.h);
   }
+  return { out, miss, bottom };
+}
+function autoArrange() {
+  // tries several orders (biggest first, tallest first, widest first, then shuffles) and keeps
+  // the one where everything fits using the least sheet length
+  const nest = nestOn(), list = [...items];
+  const sorts = [
+    (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h),
+    (a, b) => b.w * b.h - a.w * a.h,
+    (a, b) => b.h - a.h,
+    (a, b) => b.w - a.w,
+    (a, b) => b.w + b.h - a.w - a.h
+  ];
+  const tries = sorts.map(f => [...list].sort(f));
+  const extra = list.length <= 60 ? 80 : 10;
+  for (let i = 0; i < extra; i++) {
+    const o = [...tries[i % sorts.length]];
+    for (let j = o.length - 1; j > 0; j--) if (Math.random() < .35) { const k = Math.floor(Math.random() * (j + 1)); [o[j], o[k]] = [o[k], o[j]]; }
+    tries.push(o);
+  }
+  let best = null; const t0 = performance.now();
+  outer: for (const o of tries) for (const n of nest ? [true, false] : [false]) {
+    const r = packOnce(o, n);
+    if (!best || r.miss < best.miss || (r.miss === best.miss && r.bottom < best.bottom - 0.01)) best = r;
+    // don't keep the customer waiting: stop after about half a second once everything fits (2 s at most)
+    const ms = performance.now() - t0;
+    if ((best.miss === 0 && ms > 500) || ms > 2000) break outer;
+  }
+  for (const r of best.out) Object.assign(r.it, { x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot });
+  if (best.miss) alertMsg(best.miss === 1 ? "One design doesn't fit on this sheet (shown in red). Make some designs smaller or choose a bigger sheet." : `${best.miss} designs don't fit on this sheet (shown in red). Make some designs smaller or choose a bigger sheet.`);
 }
 function rotateItem(it) {
   const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
