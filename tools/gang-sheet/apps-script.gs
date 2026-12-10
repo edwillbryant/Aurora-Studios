@@ -244,10 +244,11 @@ function loginStart_(email) {
   MailApp.sendEmail({
     to: email, name: 'Aurora Studios',
     subject: code + ' is your Aurora Studios sign-in code',
-    htmlBody: '<p>Hi,</p><p>Your code to sign in to Aurora Studios is:</p>' +
-      '<p style="font-size:28px;font-weight:bold;letter-spacing:6px">' + code + '</p>' +
-      '<p>It works for ' + CODE_MINUTES + ' minutes. If you didn\'t ask for it, you can ignore this email.</p>' +
-      '<p>Aurora Studios<br>aurorastudiosvaal.co.za</p>'
+    htmlBody: brandEmail_(
+      '<p style="margin:0 0 6px">Hi,</p><p style="margin:0 0 14px">Here is your code to sign in to Aurora Studios:</p>' +
+      '<div style="font:bold 34px/1 Georgia,serif;letter-spacing:8px;color:#7a1f2b;background:#f3e6cc;border-radius:10px;padding:16px 0;text-align:center">' + code + '</div>' +
+      '<p style="margin:14px 0 0;font-size:14px;color:#6b4a36">It works for ' + CODE_MINUTES + ' minutes. If you didn\'t ask for it, you can ignore this email.</p>'),
+    body: 'Your Aurora Studios sign-in code is ' + code + '. It works for ' + CODE_MINUTES + ' minutes.'
   });
   return { ok: true };
 }
@@ -431,4 +432,45 @@ function setupCleanup() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'cleanupOldDesigns').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('cleanupOldDesigns').timeBased().everyDays(1).atHour(2).create();
   accountTabs_(ss_());
+}
+
+/* ---- branded customer email: logo, the message, UV DTF prices, what we do ---- */
+const SITE = 'https://aurorastudiosvaal.co.za';
+function brandEmail_(inner) {
+  const cfg = config_();
+  const ink = '#3b2418', wine = '#7a1f2b', soft = '#6b4a36';
+  const fees = String(cfg.settings.delivery_options || '').split('|').map(t => (t.match(/=\s*R?\s*(\d+)/) || [])[1]).filter(Boolean).map(Number);
+  const rows = cfg.sizes.map(z =>
+    '<tr><td style="padding:6px 0;border-bottom:1px solid #ead9b8">' + esc_(z.name) + '</td>' +
+    '<td style="padding:6px 8px;border-bottom:1px solid #ead9b8;color:' + soft + ';font-size:13px">' + Math.round(z.width_cm * 10) + ' &times; ' + Math.round(z.height_cm * 10) + ' mm</td>' +
+    '<td style="padding:6px 0;border-bottom:1px solid #ead9b8;text-align:right;font-weight:bold;color:' + wine + '">R' + z.price + '</td></tr>').join('');
+  const svc = [['uv-dtf', 'UV DTF', '/uv-dtf-printing/'], ['sublimation', 'Sublimation', '/sublimation-printing/'], ['laser', 'Laser engraving', '/laser-engraving/'],
+    ['vinyl', 'Vinyl', '/vinyl-decals/'], ['3d-printing', '3D printing', '/3d-printing/']].map(x =>
+    '<td align="center" valign="top" style="width:20%;padding:4px 2px"><a href="' + SITE + x[2] + '" style="color:' + ink + ';text-decoration:none">' +
+    '<img src="' + SITE + '/img/email/' + x[0] + '.jpg" width="56" height="56" alt="" style="display:block;margin:0 auto 4px;border:0">' +
+    '<span style="font-size:11px;line-height:1.2">' + x[1] + '</span></a></td>').join('');
+  const btn = (href, text, bg) => '<a href="' + href + '" style="display:inline-block;background:' + bg + ';color:#fff8ec;text-decoration:none;font-weight:bold;padding:11px 20px;border-radius:999px;font-size:15px">' + text + '</a>';
+  return '<div style="background:#5d3a22;padding:20px 10px;font-family:Georgia,\'Times New Roman\',serif;color:' + ink + '">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#fffaf1;border-radius:14px">' +
+    '<tr><td align="center" style="padding:22px 24px 4px"><a href="' + SITE + '"><img src="' + SITE + '/img/email/logo.jpg" width="120" height="120" alt="Aurora Studios" style="display:block;border:0;border-radius:50%"></a>' +
+    '<div style="font-size:13px;color:' + soft + ';margin-top:6px">Personalised gifts, made with love in Vanderbijlpark</div></td></tr>' +
+    '<tr><td style="padding:18px 28px 8px;font-size:16px;line-height:1.5">' + inner + '</td></tr>' +
+    '<tr><td style="padding:18px 28px 6px"><div style="border-top:2px solid #ead9b8;padding-top:18px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" style="width:84px"><img src="' + SITE + '/img/email/uv-dtf.jpg" width="72" height="72" alt="" style="display:block;border:0"></td>' +
+    '<td valign="top"><div style="font-size:19px;font-weight:bold;color:' + wine + '">UV DTF prints: build your own gang sheet</div>' +
+    '<div style="font-size:14px;line-height:1.5;margin-top:4px">Bright, full-colour transfers for glasses, tumblers, mugs, bottles, wood, acrylic and more. No heat press needed: just peel, press and smooth down.</div></td></tr></table>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;font-size:15px">' + rows + '</table>' +
+    '<ul style="margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.6;color:' + soft + '">' +
+    '<li>Upload your designs and arrange them on the sheet yourself. You see the price as you go.</li>' +
+    '<li>Best results: PNG at 300 DPI with a transparent background.</li>' +
+    '<li>Collect free in SW5, Vanderbijlpark' + (fees.length ? ', or PUDO delivery anywhere in South Africa from R' + Math.min.apply(null, fees) : '') + '.</li>' +
+    '<li>Care: hand wash only. Not dishwasher or microwave safe.</li></ul>' +
+    '<div style="text-align:center;margin:16px 0 4px">' + btn(SITE + '/uv-dtf-printing/gang-sheet/', 'Build your gang sheet', wine) + '</div></div></td></tr>' +
+    '<tr><td style="padding:14px 20px 6px"><div style="border-top:2px solid #ead9b8;padding-top:14px;text-align:center;font-size:17px;font-weight:bold;color:' + wine + '">What we do</div>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px"><tr>' + svc + '</tr></table>' +
+    '<div style="text-align:center;font-size:13px;color:' + soft + ';margin-top:6px">Mugs, tumblers, ornaments, wooden gift boxes, decals, 3D prints and more. We can personalise almost anything.</div></td></tr>' +
+    '<tr><td align="center" style="padding:16px 24px 22px">' + btn('https://wa.me/27849882977', 'WhatsApp us: 084 988 2977', '#1f8a4c') +
+    '<div style="font-size:12px;color:' + soft + ';margin-top:12px;line-height:1.6">Michelle Bryant &middot; SW5, Vanderbijlpark<br>' +
+    '<a href="' + SITE + '" style="color:' + soft + '">aurorastudiosvaal.co.za</a> &middot; <a href="mailto:' + SHOP_EMAIL + '" style="color:' + soft + '">' + SHOP_EMAIL + '</a></div></td></tr>' +
+    '</table></div>';
 }
