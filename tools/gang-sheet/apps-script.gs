@@ -121,14 +121,17 @@ function doPost(e) {
     orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
       (o.layout || []).length, c.notes || '', dir.getUrl(), o.test ? 'TEST (ignore)' : 'New', ship, acct ? acct.email : '']);
 
-    // Signed-in customers: keep this sheet in "My designs" so they can order it again.
+    // Every sent sheet is finished, so keep it in "My designs" to order again: under the signed-in
+    // account, or else under the email typed on the order (the customer sees it when they sign in
+    // with that email, which needs the emailed code).
     let savedId = '';
-    if (acct) {
+    const owner = acct ? acct.email : (validEmail_(normEmail_(c.email)) ? normEmail_(c.email) : '');
+    if (owner) {
       try {
-        touchAccount_(acct.email, { name: c.name, phone: c.phone, delivery: c.delivery, address: c.address || '' });
-        savedId = saveDesign_(acct.email, { title: o.title || (size.name + ' sheet, order ' + no), sheet: o.sheet, qty: qty, layout: o.layout,
-          designs: (o.designs || []).filter(d => d.b64), thumb: o.thumb, order: no, designId: o.designId });
-      } catch (err) { console.warn('Could not save design for ' + acct.email + ': ' + err.message); }
+        touchAccount_(owner, { name: c.name, phone: c.phone, delivery: c.delivery, address: c.address || '', onlyIfNew: !acct });
+        savedId = saveDesign_(owner, { title: o.title || (size.name + ' sheet, order ' + no), sheet: o.sheet, qty: qty, layout: o.layout,
+          designs: (o.designs || []).filter(d => d.b64), thumb: o.thumb, order: no, designId: acct ? o.designId : '' });
+      } catch (err) { console.warn('Could not save design for ' + owner + ': ' + err.message); }
     }
 
     const html =
@@ -146,7 +149,7 @@ function doPost(e) {
       '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>';
     MailApp.sendEmail({ to: SHOP_EMAIL, subject: String(c.name).trim() + ' - ' + no, htmlBody: html, replyTo: c.email || SHOP_EMAIL });
 
-    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId });
+    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId, savedFor: savedId ? owner : '' });
   } catch (err) {
     return json_({ ok: false, error: 'Sorry, the order could not be saved (' + err.message + ').' });
   } finally {
@@ -294,7 +297,8 @@ function endSession_(token) {
 }
 function touchAccount_(email, info) {
   const sh = tabOf_('Accounts'); let r = rowOf_(sh, 1, email);
-  if (!r) { sh.appendRow([email, '', '', new Date(), new Date(), 0]); r = sh.getLastRow(); }
+  if (!r) { sh.appendRow([email, '', '', new Date(), '', 0]); r = sh.getLastRow(); }
+  else if (info.onlyIfNew) return;   // a guest order can't change an existing customer's details
   if (info.name) sh.getRange(r, 2).setValue(String(info.name).slice(0, 80));
   if (info.phone) sh.getRange(r, 3).setValue("'" + String(info.phone).slice(0, 30));
   if (info.login) sh.getRange(r, 5).setValue(new Date());

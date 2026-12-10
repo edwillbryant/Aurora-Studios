@@ -1133,7 +1133,7 @@ $("form").addEventListener("submit", async e => {
       offerDownload(pf.blob);
       throw new Error("This sheet is too big to send online. Download the print file below and email it to aurorastudios74@gmail.com, or WhatsApp us.");
     }
-    if (!ORDER_API) { if (AURORA_GANG.account) AURORA_GANG.account.sent({}, order); return showDone("PREVIEW", order, pf.blob); }
+    if (!ORDER_API) return showDone("PREVIEW", order, pf.blob, AURORA_GANG.account ? AURORA_GANG.account.sent({}, order) : "");
     btn.textContent = "Sending…";
     const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(order) });
     const j = await r.json();

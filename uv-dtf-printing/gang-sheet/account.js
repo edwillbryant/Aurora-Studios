@@ -287,7 +287,12 @@ AURORA_GANG.account = {
   extra: () => acct ? { token: acct.token, designId: editing ? editing.id : "", title: editing ? editing.title : "", thumb: thumbnail() } : {},
   sent: (j, o) => {
     try { const c = o.customer; localStorage.setItem(LAST, JSON.stringify({ name: c.name, phone: c.phone, email: c.email, delivery: c.delivery, address: c.address })); } catch (e) {}
-    if (!acct) return "";
+    if (PREVIEW && acct) {   // preview: save it in this browser like the real site does
+      const pl = payload(true);
+      mock(Object.assign({ action: "save_design", token: acct.token, title: editing && editing.title || `${o.sheet.name} sheet, order PREVIEW`, designId: editing ? editing.id : "", order: "PREVIEW" }, pl)).then(r => { if (r.ok) { list = r.designs; paint(); } });
+      return "This sheet is saved in My designs, so you can order it again any time.";
+    }
+    if (!acct) return j.saved ? `Your sheet is saved under ${esc(j.savedFor)}. Tap <b>Sign in</b> at the top with that email any time to open it again or reorder it.` : "";
     if (j.saved) { editing = { id: j.saved, title: editing ? editing.title : "" }; call({ action: "me", token: acct.token }).then(r => { if (r.ok) { remember(r); paint(); } }).catch(() => {}); }
     return j.saved ? "This sheet is saved in My designs, so you can order it again any time." : "";
   },
