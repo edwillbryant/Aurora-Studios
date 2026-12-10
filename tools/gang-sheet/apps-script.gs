@@ -125,7 +125,7 @@ function doPost(e) {
     let savedId = '';
     if (acct) {
       try {
-        touchAccount_(acct.email, { name: c.name, phone: c.phone });
+        touchAccount_(acct.email, { name: c.name, phone: c.phone, delivery: c.delivery, address: c.address || '' });
         savedId = saveDesign_(acct.email, { title: o.title || (size.name + ' sheet, order ' + no), sheet: o.sheet, qty: qty, layout: o.layout,
           designs: (o.designs || []).filter(d => d.b64), thumb: o.thumb, order: no, designId: o.designId });
       } catch (err) { console.warn('Could not save design for ' + acct.email + ': ' + err.message); }
@@ -180,7 +180,7 @@ const CODE_MINUTES = 15;          // how long an emailed code works
 const MAX_DESIGNS = 30;           // most saved designs per customer
 
 function accountTabs_(ss) {
-  tab_(ss, 'Accounts', [['Email', 'Name', 'WhatsApp', 'Created', 'Last sign-in', 'Designs saved']]);
+  tab_(ss, 'Accounts', [['Email', 'Name', 'WhatsApp', 'Created', 'Last sign-in', 'Designs saved', 'Last delivery', 'Last address']]);
   tab_(ss, 'Sessions', [['Token (hashed)', 'Email', 'Expires']]);
   tab_(ss, 'Designs', [['Design', 'Email', 'Name', 'Saved', 'Last used', 'Sheet', 'Number of designs', 'Folder', 'Order', 'Preview (do not edit)', 'Sheet details (do not edit)']]);
   if (!ss.getSheetByName('Settings').getDataRange().getValues().some(r => r[0] === 'keep_designs_months'))
@@ -284,7 +284,8 @@ function who_(token) {
     cache.put('tok:' + h, email, 21600);
   }
   const acc = tabOf_('Accounts').getDataRange().getValues().find((x, i) => i && x[0] === email);
-  return { email: email, name: acc ? String(acc[1]) : '', phone: acc ? String(acc[2]).replace(/^'/, '') : '' };
+  return { email: email, name: acc ? String(acc[1]) : '', phone: acc ? String(acc[2]).replace(/^'/, '') : '',
+    delivery: acc ? String(acc[6] || '') : '', address: acc ? String(acc[7] || '') : '' };
 }
 function endSession_(token) {
   const h = sha_(token), sh = tabOf_('Sessions'), r = rowOf_(sh, 1, h);
@@ -297,6 +298,7 @@ function touchAccount_(email, info) {
   if (info.name) sh.getRange(r, 2).setValue(String(info.name).slice(0, 80));
   if (info.phone) sh.getRange(r, 3).setValue("'" + String(info.phone).slice(0, 30));
   if (info.login) sh.getRange(r, 5).setValue(new Date());
+  if (info.delivery) sh.getRange(r, 7, 1, 2).setValues([[String(info.delivery).slice(0, 120), String(info.address || '').slice(0, 200)]]);
 }
 
 /* ---- saved designs ---- */

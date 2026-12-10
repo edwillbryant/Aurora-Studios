@@ -256,6 +256,7 @@ footer a{color:var(--cream-text)}
             <button class="btn small ghost" type="button" id="undo" disabled title="Undo (Ctrl+Z)">&#8630; Undo</button>
             <button class="btn small ghost" type="button" id="redo" disabled title="Redo (Ctrl+Y)">Redo &#8631;</button>
             <button class="btn small ghost" type="button" id="arrange">Auto arrange</button>
+            <button class="btn small ghost" type="button" id="fillAll" title="Add copies of all your designs, at the size they are now, until the sheet is full">Fill sheet with my designs</button>
             <button class="btn small ghost" type="button" id="clear">Clear sheet</button>
             <label class="nest" title="Designs may be turned on their side to fit into leftover space"><input type="checkbox" id="nest" checked> Turn designs to fit more (nesting)</label>
             <span class="muted" id="fillInfo"></span>
@@ -267,7 +268,7 @@ footer a{color:var(--cream-text)}
             <button class="btn small ghost" type="button" id="rot">Rotate</button>
             <button class="btn small ghost" type="button" id="dup">Copy</button>
             <button class="btn small ghost" type="button" id="fix300">Make 300 DPI</button>
-            <button class="btn small ghost" type="button" id="fill">Fill sheet</button>
+            <button class="btn small ghost" type="button" id="fill">Fill sheet with this one</button>
             <button class="btn small ghost" type="button" id="del">Remove</button>
           </div>
         </div>
@@ -789,6 +790,20 @@ function fillSheet(it) {
   selId = it.id;
   if (!n) alertMsg("There's no room for another copy at this size. Make it smaller first.");
 }
+/* Keep everything where it is and add copies of every design, at the size it already has
+   on the sheet (uploads not on the sheet yet use their own size), taking turns, until
+   nothing else fits. Nothing is resized. */
+function fillAll() {
+  const kinds = {};
+  for (const it of items) if (!kinds[it.img]) kinds[it.img] = { w: it.w, h: it.h, rot: it.rot };
+  for (const id of Object.keys(images)) if (!images[id].gone && !kinds[id]) { const z = naturalSize(images[id]); kinds[id] = { w: z.w, h: z.h, rot: 0 }; }
+  let todo = Object.keys(kinds), n = 0;
+  if (!todo.length) return alertMsg("Upload your designs first.");
+  const sel = selId;
+  while (todo.length && n < 600) todo = todo.filter(id => addItem(id, kinds[id], true) && ++n);
+  selId = sel;
+  alertMsg(n ? `✓ Added ${n} more cop${n === 1 ? "y" : "ies"} at the same sizes. Tap Undo to take them off again.` : "There's no room for another copy of any design at its current size.");
+}
 function fitItemsToSheet() {
   const m = set("margin_mm");
   for (const it of items) {
@@ -986,6 +1001,7 @@ function fixAllLow() {
   render(); return n;
 }
 $("fix300").onclick = () => { const it = selItem(); if (!it) return; if (!makeSharp(it)) alertMsg("This design is already 300 DPI or better at this size."); render(); };
+$("fillAll").onclick = () => { fillAll(); render(); };
 $("fill").onclick = () => { const it = selItem(); if (it) { fillSheet(it); render(); } };
 $("del").onclick = () => { items = items.filter(i => i.id !== selId); selId = null; render(); };
 $("undo").onclick = () => restore(undoStack, redoStack);
@@ -1117,12 +1133,12 @@ $("form").addEventListener("submit", async e => {
       offerDownload(pf.blob);
       throw new Error("This sheet is too big to send online. Download the print file below and email it to aurorastudios74@gmail.com, or WhatsApp us.");
     }
-    if (!ORDER_API) return showDone("PREVIEW", order, pf.blob);
+    if (!ORDER_API) { if (AURORA_GANG.account) AURORA_GANG.account.sent({}, order); return showDone("PREVIEW", order, pf.blob); }
     btn.textContent = "Sending…";
     const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(order) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || "The order could not be saved.");
-    showDone(j.order, order, null, AURORA_GANG.account ? AURORA_GANG.account.sent(j) : "");
+    showDone(j.order, order, null, AURORA_GANG.account ? AURORA_GANG.account.sent(j, order) : "");
   } catch (ex) {
     fail((ex.message || "Something went wrong.") + " You can also WhatsApp us on 084 988 2977.");
   } finally { btn.disabled = false; btn.textContent = "Send my gang sheet"; }

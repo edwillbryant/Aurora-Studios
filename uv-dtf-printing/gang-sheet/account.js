@@ -25,7 +25,7 @@ async function call(o) {
   return j;
 }
 function remember(j) {
-  acct = { token: j.token || acct.token, email: j.account.email, name: j.account.name, phone: j.account.phone };
+  acct = { token: j.token || acct.token, email: j.account.email, name: j.account.name, phone: j.account.phone, delivery: j.account.delivery || "", address: j.account.address || "" };
   try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch (e) {}
   if (j.designs) list = j.designs;
 }
@@ -44,7 +44,7 @@ function paint() {
   $("editingNote").hidden = !editing;
   if (editing) $("editingNote").querySelector("b").textContent = editing.title;
   $("saveHint").textContent = acct ? "" : "You'll be asked to sign in first. It's free.";
-  if (acct) fillForm();
+  fillForm();
 }
 bar.addEventListener("click", e => {
   const a = e.target.dataset.a;
@@ -52,12 +52,28 @@ bar.addEventListener("click", e => {
   if (a === "mine") openMine();
   if (a === "out") { call({ action: "logout", token: acct.token }).catch(() => {}); forget(); paint(); note("You're signed out."); }
 });
+/* Fill the order form with what we know: the account first, then this device's last order.
+   Only empty boxes are filled, so nothing the customer typed is replaced. */
+const LAST = "aurora_last_order";
+function lastOrder() { try { return JSON.parse(localStorage.getItem(LAST) || "{}"); } catch (e) { return {}; } }
 function fillForm() {
-  const f = $("form");
-  if (acct.name && !f.name.value) f.name.value = acct.name;
-  if (acct.phone && !f.phone.value) f.phone.value = acct.phone;
-  if (!f.email.value) f.email.value = acct.email;
+  const f = $("form"), last = lastOrder(), a = acct || {};
+  const put = (el, v) => { if (v && !el.value) el.value = v; };
+  put(f.name, a.name || last.name); put(f.phone, a.phone || last.phone); put(f.email, a.email || last.email);
+  const del = a.delivery || last.delivery, addr = a.delivery ? a.address : last.address;
+  if (del && !$("delivery").value) pendingDel = { del, addr };
+  applyDelivery();
 }
+let pendingDel = null;
+function applyDelivery() {
+  const sel = $("delivery");
+  if (!pendingDel || sel.value || ![...sel.options].some(o => o.value === pendingDel.del)) return;
+  sel.value = pendingDel.del; sel.dispatchEvent(new Event("change"));
+  if (pendingDel.addr && !$("addr").value) $("addr").value = pendingDel.addr;
+  pendingDel = null;
+}
+// the delivery list is filled once the prices have loaded
+new MutationObserver(applyDelivery).observe($("delivery"), { childList: true });
 function note(t) { alertMsg(t); }
 
 /* ---------------- dialog ---------------- */
@@ -269,7 +285,8 @@ $("saveAsNew").onclick = () => save(true);
 // The builder asks for these when sending an order.
 AURORA_GANG.account = {
   extra: () => acct ? { token: acct.token, designId: editing ? editing.id : "", title: editing ? editing.title : "", thumb: thumbnail() } : {},
-  sent: j => {
+  sent: (j, o) => {
+    try { const c = o.customer; localStorage.setItem(LAST, JSON.stringify({ name: c.name, phone: c.phone, email: c.email, delivery: c.delivery, address: c.address })); } catch (e) {}
     if (!acct) return "";
     if (j.saved) { editing = { id: j.saved, title: editing ? editing.title : "" }; call({ action: "me", token: acct.token }).then(r => { if (r.ok) { remember(r); paint(); } }).catch(() => {}); }
     return j.saved ? "This sheet is saved in My designs, so you can order it again any time." : "";
