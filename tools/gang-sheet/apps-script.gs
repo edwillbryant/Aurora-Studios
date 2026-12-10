@@ -144,7 +144,7 @@ function doPost(e) {
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
       '<a href="' + printFile.getUrl() + '">Open the print file</a></p>' +
       '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>';
-    MailApp.sendEmail({ to: SHOP_EMAIL, subject: (o.test ? '[TEST] ' : '') + 'Gang sheet order ' + no + ' from ' + c.name + ' (R' + total + ')', htmlBody: html, replyTo: c.email || SHOP_EMAIL });
+    MailApp.sendEmail({ to: SHOP_EMAIL, subject: String(c.name).trim() + ' - ' + no, htmlBody: html, replyTo: c.email || SHOP_EMAIL });
 
     return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId });
   } catch (err) {
