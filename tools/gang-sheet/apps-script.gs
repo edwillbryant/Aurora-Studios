@@ -40,6 +40,7 @@ function setup() {
     ['Order', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Sheet', 'Number of sheets', 'Total (R)', 'To pay (R)', 'Designs', 'Notes', 'Files', 'Status', 'Delivery cost (R)', 'Account']
   ]);
   accountTabs_(ss);
+  discountTab_(ss);
   folder_();
 }
 
@@ -550,7 +551,7 @@ const BANK = { holder: 'M Bryant', bank: 'Capitec', account: '2010882004', branc
 // notices are trusted only after Payfast's own server check (step 2 below) and the amount check.
 const PF_SANDBOX = { id: '10000100', key: '46f0cd694581a', pass: '', host: 'sandbox.payfast.co.za', unsigned: true };
 const PAY_ORIGINS = /^https:\/\/((www\.)?aurorastudiosvaal\.co\.za|([a-z0-9-]+--)?aurorastudiosgifts\.netlify\.app)$/;
-const OC = { no: 1, name: 3, phone: 4, email: 5, where: 6, sheet: 7, qty: 8, total: 9, status: 14, ship: 15, method: 17, paid: 18, payId: 19, paidAt: 20 };
+const OC = { no: 1, name: 3, phone: 4, email: 5, where: 6, sheet: 7, qty: 8, total: 9, toPay: 10, status: 14, ship: 15, method: 17, paid: 18, payId: 19, paidAt: 20, code: 21, disc: 22 };
 
 function props_() { return PropertiesService.getScriptProperties(); }
 function prop_(k) { return String(props_().getProperty(k) || '').trim(); }
@@ -591,14 +592,15 @@ function orderRow_(no) {
   const sh = ss_().getSheetByName('Orders');
   const r = rowOf_(sh, OC.no, no);
   if (!r) return null;
-  const v = sh.getRange(r, 1, 1, Math.max(sh.getLastColumn(), OC.paidAt)).getValues()[0];
+  const v = sh.getRange(r, 1, 1, Math.max(sh.getLastColumn(), OC.disc)).getValues()[0];
   const g = c => v[c - 1];
   return { sh, r, no: String(g(OC.no)), name: String(g(OC.name)), phone: String(g(OC.phone)), email: String(g(OC.email)), where: String(g(OC.where)),
     sheet: String(g(OC.sheet)), qty: Number(g(OC.qty)), total: Number(g(OC.total)), ship: Number(g(OC.ship)) || 0,
-    status: String(g(OC.status)), method: String(g(OC.method) || ''), paid: Number(g(OC.paid)) || 0 };
+    status: String(g(OC.status)), method: String(g(OC.method) || ''), paid: Number(g(OC.paid)) || 0,
+    code: String(g(OC.code) || ''), disc: Number(g(OC.disc)) || 0, get due() { return Math.round((this.total - this.disc) * 100) / 100; } };
 }
 function payHeaders_(sh) {
-  [[OC.method, 'Payment method'], [OC.paid, 'Paid (R)'], [OC.payId, 'Payfast payment ID'], [OC.paidAt, 'Paid at']].forEach(h => {
+  [[OC.method, 'Payment method'], [OC.paid, 'Paid (R)'], [OC.payId, 'Payfast payment ID'], [OC.paidAt, 'Paid at'], [OC.code, 'Discount code'], [OC.disc, 'Discount (R)']].forEach(h => {
     if (sh.getRange(1, h[0]).getValue() === '') sh.getRange(1, h[0]).setValue(h[1]).setFontWeight('bold');
   });
 }
@@ -614,7 +616,7 @@ function payForm_(row, origin) {
     ['notify_url', site + '/.netlify/functions/payfast-itn' + (test ? '?to=test' : '')],
     ['name_first', first.slice(0, 100)], ['name_last', last.slice(0, 100)],
     ['email_address', validEmail_(normEmail_(row.email)) ? normEmail_(row.email) : ''],
-    ['m_payment_id', row.no], ['amount', row.total.toFixed(2)],
+    ['m_payment_id', row.no], ['amount', row.due.toFixed(2)],
     ['item_name', ('Aurora Studios UV DTF gang sheet ' + row.no).slice(0, 100)],
     ['item_description', (row.qty + ' x ' + row.sheet).slice(0, 255)]
   ].filter(p => String(p[1]).trim() !== '');
@@ -632,11 +634,35 @@ function pay_(o) {
   const row = orderRow_(no);
   if (!row) return { ok: false, error: 'We could not find that order. Please WhatsApp us.' };
   const test = /^TEST-/.test(no);
+  let codeError = '';
+  if ((o.code !== undefined || o.removeCode) && !(row.paid > 0)) {
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      const d = o.removeCode ? { code: '', amount: 0 } : checkCode_(o.code, row);
+      if (d.error) codeError = d.error;
+      else {
+        const old = row.code;
+        payHeaders_(row.sh);
+        row.sh.getRange(row.r, OC.code, 1, 2).setValues([[d.code, d.amount || '']]);
+        row.code = d.code; row.disc = d.amount;
+        row.sh.getRange(row.r, OC.toPay).setValue(row.due);
+        // The amount changed, so a bank-details email already sent is out of date: let them choose again.
+        if (row.method) {
+          row.sh.getRange(row.r, OC.method).setValue('');
+          if (/Waiting for EFT$/.test(row.status)) row.sh.getRange(row.r, OC.status).setValue(test ? 'TEST (ignore)' : 'New');
+          row.method = '';
+        }
+        if (d.code) usedCount_(d.code);
+        if (old && old !== d.code) usedCount_(old);
+      }
+    } finally { lock.releaseLock(); }
+  }
   if (o.method === 'eft' && !(row.paid > 0)) {
     payHeaders_(row.sh);
     const first = !row.method;
     row.sh.getRange(row.r, OC.method).setValue('Direct EFT');
     if (/^(TEST \(ignore\)|New)$/.test(row.status)) row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + 'Waiting for EFT');
+    if (row.code) usedCount_(row.code);
     if (first && validEmail_(normEmail_(row.email))) {
       try {
         MailApp.sendEmail({ to: normEmail_(row.email), replyTo: SHOP_EMAIL, name: 'Aurora Studios',
@@ -648,12 +674,13 @@ function pay_(o) {
   }
   return { ok: true, order: row.no, name: row.name, phone: row.phone, email: row.email, where: row.where,
     sheet: row.sheet, qty: row.qty, total: row.total, ship: row.ship, method: row.method, paid: row.paid > 0, test,
+    discount: row.code ? { code: row.code, amount: row.disc, label: codeLabel_(row.code) } : null, due: row.due, codeError,
     bank: BANK, pop: SHOP_EMAIL, pay: payForm_(row, o.origin) };
 }
 function eftEmail_(row) {
   const td = 'padding:4px 10px 4px 0;font-size:15px', tv = td + ';font-weight:bold';
   return '<p>Hi ' + esc_(row.name.trim().split(/\s+/)[0]) + ',</p><p>Thank you for your gang sheet order <b>' + esc_(row.no) + '</b> (' +
-    esc_(row.qty + ' x ' + row.sheet) + '). Please pay <b>R' + row.total.toFixed(2) + '</b> into this account:</p>' +
+    esc_(row.qty + ' x ' + row.sheet) + ')' + (row.code ? ' with discount code <b>' + esc_(row.code) + '</b>' : '') + '. Please pay <b>R' + row.due.toFixed(2) + '</b> into this account:</p>' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px">' +
     [['Account holder', BANK.holder], ['Bank', BANK.bank], ['Account number', BANK.account], ['Branch code', BANK.branch], ['Reference', row.no]]
       .map(x => '<tr><td style="' + td + '">' + x[0] + '</td><td style="' + tv + '">' + esc_(x[1]) + '</td></tr>').join('') + '</table>' +
@@ -686,18 +713,102 @@ function payfastItn_(o) {
     if (!row) return { ok: false, error: 'no order ' + no };
     if (d.payment_status !== 'COMPLETE') return { ok: true, status: d.payment_status };
     if (row.paid > 0) return { ok: true, already: true };
-    const gross = parseFloat(d.amount_gross), short = gross + 0.009 < row.total;
+    const gross = parseFloat(d.amount_gross), short = gross + 0.009 < row.due;
     payHeaders_(row.sh);
-    row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + (short ? 'CHECK: paid R' + gross + ' of R' + row.total : 'Paid'));
+    row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + (short ? 'CHECK: paid R' + gross + ' of R' + row.due : 'Paid'));
     row.sh.getRange(row.r, OC.method, 1, 4).setValues([['Payfast', gross, d.pf_payment_id || '', new Date()]]);
     MailApp.sendEmail({ to: SHOP_EMAIL, subject: (test ? 'TEST ' : '') + 'Paid: ' + row.name.trim() + ' - ' + no + ' (R' + gross.toFixed(2) + ')',
       htmlBody: (test ? '<p style="color:#b45309"><b>TEST payment from the Payfast sandbox. No real money.</b></p>' : '') +
         '<p><b>' + esc_(row.name) + ' paid R' + gross.toFixed(2) + ' with Payfast for order ' + esc_(no) + '.</b></p>' +
-        (short ? '<p style="color:#b3261e"><b>The order total is R' + row.total + '. Do not print yet: please check.</b></p>' : '<p>The order is paid in full and ready to print.</p>') +
+        (row.code ? '<p>Discount code ' + esc_(row.code) + ': R' + row.disc.toFixed(2) + ' off (order R' + row.total.toFixed(2) + ').</p>' : '') +
+        (short ? '<p style="color:#b3261e"><b>The amount due is R' + row.due + '. Do not print yet: please check.</b></p>' : '<p>The order is paid in full and ready to print.</p>') +
         '<p>Sheet: ' + esc_(row.qty + ' x ' + row.sheet) + '<br>Payfast payment ID: ' + esc_(d.pf_payment_id || '') +
         '<br>Payfast fee: R' + Math.abs(parseFloat(d.amount_fee) || 0).toFixed(2) + ', you receive R' + (parseFloat(d.amount_net) || 0).toFixed(2) + '</p>' });
+    if (row.code) usedCount_(row.code);
     return { ok: true, paid: gross };
   } finally { lock.releaseLock(); }
+}
+
+/* ======================================================================
+ * Discount codes (promotions). Michelle adds a row to the "Discounts" tab:
+ *   Code            what the customer types (not case sensitive), e.g. SUMMER10
+ *   Type            %  = percent off the sheets, R = rand off the sheets, delivery = free delivery
+ *   Amount          10 for 10% or R10 (not needed for delivery)
+ *   Min order (R)   sheets must add up to at least this (blank = any order)
+ *   Starts / Ends   dates the code works (blank = no limit; the end date still counts)
+ *   Max uses        how many orders can use it in total (blank = no limit)
+ *   One per customer  yes = each email address can use it once
+ *   Active          yes/no: switch a code off at any time
+ *   Times used      filled in by the script (paid orders and EFT orders)
+ * The customer types the code at checkout; the discount comes off before they pay.
+ * ====================================================================== */
+const DC = { code: 1, type: 2, amount: 3, min: 4, start: 5, end: 6, max: 7, once: 8, active: 9, used: 10, note: 11 };
+function discountTab_(ss) {
+  return tab_(ss || ss_(), 'Discounts', [
+    ['Code', 'Type (% / R / delivery)', 'Amount', 'Min order (R)', 'Starts', 'Ends', 'Max uses', 'One per customer (yes/no)', 'Active (yes/no)', 'Times used', 'Note'],
+    ['WELCOME10', '%', 10, '', '', '', '', 'yes', 'no', '', 'Example: 10% off for a new customer. Set Active to yes to use it.']
+  ]);
+}
+function findCode_(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (!c) return null;
+  const sh = discountTab_();
+  const vals = sh.getDataRange().getValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (String(vals[i][DC.code - 1]).trim().toUpperCase() === c) {
+      const g = k => vals[i][DC[k] - 1];
+      return { sh, r: i + 1, code: String(g('code')).trim().toUpperCase(), type: String(g('type')).trim().toLowerCase(), amount: Number(g('amount')) || 0,
+        min: Number(g('min')) || 0, start: g('start'), end: g('end'), max: Number(g('max')) || 0,
+        once: /^y/i.test(String(g('once'))), active: /^y/i.test(String(g('active'))) };
+    }
+  }
+  return null;
+}
+function codeLabel_(code) {
+  const d = findCode_(code);
+  if (!d) return '';
+  return /^d/.test(d.type) ? 'Free delivery' : /%/.test(d.type) ? d.amount + '% off' : 'R' + d.amount + ' off';
+}
+// Orders (other than this one) that used the code and are paid or waiting for an EFT.
+function codeOrders_(code, exceptNo) {
+  const sh = ss_().getSheetByName('Orders'), last = sh.getLastRow();
+  if (last < 2 || sh.getLastColumn() < OC.code) return [];
+  const v = sh.getRange(2, 1, last - 1, OC.code).getValues();
+  return v.filter(x => String(x[OC.code - 1]).toUpperCase() === code && String(x[OC.no - 1]) !== exceptNo &&
+    !/^TEST-/.test(String(x[OC.no - 1])) && (Number(x[OC.paid - 1]) > 0 || x[OC.method - 1] === 'Direct EFT'));
+}
+function usedCount_(code) {
+  const d = findCode_(code);
+  if (d) d.sh.getRange(d.r, DC.used).setValue(codeOrders_(d.code, '').length);
+}
+function checkCode_(code, row) {
+  const d = findCode_(code);
+  if (!d || !d.active) return { error: 'That discount code isn\'t valid.' };
+  const tz = Session.getScriptTimeZone(), today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  // A date cell, or text like 31/12/2026 or 2026-12-31.
+  const day = x => {
+    if (x instanceof Date || typeof x === 'number') return Utilities.formatDate(new Date(x), tz, 'yyyy-MM-dd');
+    const t = String(x).trim(), m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+    return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : t;
+  };
+  if (d.start && day(d.start) > today) return { error: 'That discount code isn\'t active yet.' };
+  if (d.end && day(d.end) < today) return { error: 'That discount code has expired.' };
+  const sub = Math.round((row.total - row.ship) * 100) / 100;
+  if (d.min && sub < d.min) return { error: 'That code needs an order of at least R' + d.min + ' (before delivery).' };
+  const test = /^TEST-/.test(row.no);
+  if (!test) {
+    const others = codeOrders_(d.code, row.no);
+    if (d.max && others.length >= d.max) return { error: 'Sorry, that discount code has been used up.' };
+    if (d.once && others.some(x => normEmail_(x[OC.email - 1]) === normEmail_(row.email))) return { error: 'You\'ve already used that discount code.' };
+  }
+  let amount;
+  if (/^d/.test(d.type)) { if (!row.ship) return { error: 'That code gives free delivery, and your order has no delivery cost.' }; amount = row.ship; }
+  else if (/%/.test(d.type)) amount = Math.round(sub * Math.min(d.amount, 100)) / 100;
+  else amount = Math.min(d.amount, sub);
+  amount = Math.round(amount * 100) / 100;
+  if (!(amount > 0)) return { error: 'That discount code isn\'t valid.' };
+  if (row.total - amount < 5) return { error: 'That code can\'t be used online for this order. Please WhatsApp us.' };
+  return { code: d.code, amount };
 }
 
 /* Run once from the editor (pick "authorizeCheckout" and press Run) so Google asks

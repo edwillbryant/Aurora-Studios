@@ -65,3 +65,24 @@ TEST orders (the `?test=1` link) always get the checkout and pay in the Payfast 
 The bank details are in `BANK` near the bottom of `apps-script.gs`. Payfast payment notices come in through the website (`netlify/functions/payfast-itn.mjs`), because Google Apps Script can't answer Payfast the way it needs.
 
 After pasting a new `apps-script.gs`: **Save**, then **Deploy > Manage deployments > Edit > Version: New version > Deploy**. Google asks once for permission to "connect to an external service" (that's Payfast, to confirm payments).
+
+## Discount codes (promotions)
+
+The checkout has a "Discount code" box (in the order summary; on a phone, tap "Order summary & discount code").
+Codes live in the **Discounts** tab of the Sheet (made by `setup`, or the first time someone types a code). One row per code:
+
+| Column | What to put |
+|---|---|
+| Code | What the customer types, e.g. `SUMMER10` (capitals or not, it doesn't matter) |
+| Type | `%` (percent off the sheets), `R` (rand off the sheets) or `delivery` (free delivery) |
+| Amount | `10` for 10% or R10. Leave blank for `delivery` |
+| Min order (R) | The sheets must add up to at least this, before delivery. Blank = any order |
+| Starts / Ends | Dates the code works (the end date still counts). Blank = no limit |
+| Max uses | How many orders can use it altogether. Blank = no limit |
+| One per customer | `yes` = each email address can use it once |
+| Active | `yes` to switch it on, `no` to switch it off at any time |
+| Times used | Filled in by the script (paid orders plus orders waiting for an EFT) |
+
+The discount comes off before the customer pays (Payfast is charged the lower amount, the EFT details show it).
+The Orders tab shows the code and the rand amount in columns U and V, and "To pay (R)" is updated.
+A code can't bring an order below R5 (Payfast's minimum). Test orders can use a code as often as you like.
