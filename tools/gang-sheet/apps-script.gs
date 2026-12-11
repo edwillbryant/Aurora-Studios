@@ -80,13 +80,9 @@ function doGet(e) {
 
 function doPost(e) {
   let o;
-  if (e.parameter && e.parameter.ik) {  // iKhokha payment notice
-    try { o = JSON.parse(e.postData.contents); } catch (err) { o = e.parameter; }
-    try { return json_(ikWebhook_(o)); } catch (err) { console.warn(err); return json_({ ok: false }); }
-  }
   try { o = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request.' }); }
-  if (o.action === 'pay') {
-    try { return json_(pay_(o)); }
+  if (o.action === 'pay' || o.action === 'payfast_itn') {
+    try { return json_(o.action === 'pay' ? pay_(o) : payfastItn_(o)); }
     catch (err) { console.warn(err); return json_({ ok: false, error: 'Sorry, something went wrong. Please try again or WhatsApp us.' }); }
   }
   if (o.action && o.action !== 'order') {
@@ -155,18 +151,16 @@ function doPost(e) {
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
       '<a href="' + printFile.getUrl() + '">Open the print file</a></p>' +
       '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>' +
-      (payAmount_(no, total) > 0 ? '<p>Payment: the customer can pay online. You get a "Paid" email when the payment comes through. ' +
-        'Payment link to send them if needed: ' + payLink_(no, SITE) + '</p>' : '');
+      (payMode_(o.test) !== 'off' ? '<p>Payment: the customer goes on to the checkout (' + (payMode_(o.test) === 'eft' ? 'direct EFT' : 'Payfast or direct EFT') +
+        '). Payfast payments send you a "Paid" email; EFT customers email proof of payment with the order number as subject. ' +
+        'Checkout link to send them if needed: ' + payLink_(no, SITE) + '</p>' : '');
     MailApp.sendEmail({ to: SHOP_EMAIL, subject: String(c.name).trim() + ' - ' + no, htmlBody: html, replyTo: c.email || SHOP_EMAIL });
 
-    // Online payment (iKhokha), when switched on: the page shows a "Pay now" button.
-    let pay = null;
-    try {
-      const amt = payAmount_(no, total);
-      if (amt > 0) pay = { order: no, k: payKey_(no), amount: amt, link: payLink_(no, o.origin) };
-    } catch (err) { console.warn('Pay: ' + err.message); }
+    // Checkout (Payfast or direct EFT), when switched on: the page goes on to the checkout link.
+    let checkout = '';
+    try { if (payMode_(o.test) !== 'off') checkout = payLink_(no, o.origin); } catch (err) { console.warn('Checkout: ' + err.message); }
 
-    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId, savedFor: savedId ? owner : '', pay });
+    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId, savedFor: savedId ? owner : '', checkout });
   } catch (err) {
     return json_({ ok: false, error: 'Sorry, the order could not be saved (' + err.message + ').' });
   } finally {
@@ -533,144 +527,168 @@ function brandEmail_(inner) {
 }
 
 /* ======================================================================
- * Online payments (iKhokha iK Pay API)
+ * Checkout: pay online with Payfast, or by direct EFT (bank transfer)
  * Settings live in Project Settings > Script Properties (never in the Sheet,
  * because the Settings tab is sent to the website):
- *   PAY_MODE       off | live   (off = no Pay button, orders work as before)
- *   IK_APP_ID      Application ID from the iK Merchant Dashboard > iK Pay API
- *   IK_APP_SECRET  Application Secret from the same place
- *   IK_TEST_AMOUNT Rand charged for TEST orders (from the ?test=1 link), e.g. 5. Real money,
- *                  so refund it in the iKhokha dashboard. Empty = no Pay button on TEST orders.
- * How it works: the customer presses Pay, we create an iKhokha payment link for the amount in the
- * Orders tab and send them there. When they've paid, iKhokha calls this script (?ik=1) and the
- * pay page checks too; both ask iKhokha for the link's status, so nothing the browser sends is trusted.
+ *   PAY_MODE   off  = no checkout, orders work as before (WhatsApp for payment details)
+ *              eft  = checkout page with direct EFT only
+ *              live = checkout page with Payfast and direct EFT
+ *   PF_MERCHANT_ID, PF_MERCHANT_KEY, PF_PASSPHRASE  (Payfast > Settings > Developer settings)
+ * TEST orders (the ?test=1 link and preview copies) always get the checkout, paid in the
+ * Payfast sandbox with its public test account (no real money).
+ * Payfast reports a payment to the website's Netlify function /.netlify/functions/payfast-itn,
+ * which passes it on here (action "payfast_itn"): we check the signature, ask Payfast to confirm,
+ * check the amount and mark the order Paid.
  * ====================================================================== */
-const IK_API = 'https://api.ikhokha.com';
+const BANK = { holder: 'M Bryant', bank: 'Capitec', account: '2010882004', branch: '470010' };
+const PF_SANDBOX = { id: '10000100', key: '46f0cd694581a', pass: 'jt7NOE43FZPn', host: 'sandbox.payfast.co.za' };
 const PAY_ORIGINS = /^https:\/\/((www\.)?aurorastudiosvaal\.co\.za|([a-z0-9-]+--)?aurorastudiosgifts\.netlify\.app)$/;
-// Where iKhokha sends its payment notice: the script URL the page used (live or a test copy).
-const LIVE_API = 'https://script.google.com/macros/s/AKfycbzniHEkCr3HPp_GoMbUbZ4nHMYdaF8C5l5061MFTVIY1DlRU8kczoOjEN-2pSGN6-21/exec';
-const SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
-const OC = { no: 1, name: 3, email: 5, sheet: 7, qty: 8, total: 9, status: 14, paid: 17, links: 18, paidAt: 19 };
+const OC = { no: 1, name: 3, phone: 4, email: 5, where: 6, sheet: 7, qty: 8, total: 9, status: 14, ship: 15, method: 17, paid: 18, payId: 19, paidAt: 20 };
 
 function props_() { return PropertiesService.getScriptProperties(); }
 function prop_(k) { return String(props_().getProperty(k) || '').trim(); }
-// Rand to charge for this order online, or 0 when online payment is off for it.
-function payAmount_(no, total) {
-  if (!prop_('IK_APP_ID') || !prop_('IK_APP_SECRET')) return 0;
-  if (/^TEST-/.test(no)) return Number(prop_('IK_TEST_AMOUNT')) || 0;
-  return prop_('PAY_MODE').toLowerCase() === 'live' ? total : 0;
+function payMode_(test) {
+  if (test) return 'test';
+  const m = prop_('PAY_MODE').toLowerCase();
+  return m === 'live' || m === 'eft' ? m : 'off';
 }
-// iKhokha's request signature: HMAC-SHA256 of (path + body) with quotes and backslashes escaped.
-function ikSign_(path, body) {
-  const payload = (path + (body || '')).replace(/[\\"']/g, '\\$&').replace(/\u0000/g, '\\0');
-  return Utilities.computeHmacSha256Signature(payload, prop_('IK_APP_SECRET'), Utilities.Charset.UTF_8)
+function pfAccount_(test) {
+  if (test) return PF_SANDBOX;
+  if (payMode_(false) !== 'live') return null;
+  const a = { id: prop_('PF_MERCHANT_ID'), key: prop_('PF_MERCHANT_KEY'), pass: prop_('PF_PASSPHRASE'), host: 'www.payfast.co.za' };
+  return a.id && a.key ? a : null;
+}
+// PHP urlencode(), which is what Payfast's signature uses.
+function pfEnc_(v) {
+  return encodeURIComponent(String(v)).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, '+');
+}
+function md5_(t) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, t, Utilities.Charset.UTF_8)
     .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
 }
-function ikCall_(method, path, obj) {
-  const body = obj ? JSON.stringify(obj) : '';
-  const res = UrlFetchApp.fetch(IK_API + path, {
-    method, contentType: 'application/json', payload: obj ? body : undefined, muteHttpExceptions: true,
-    headers: { Accept: 'application/json', 'IK-APPID': prop_('IK_APP_ID'), 'IK-SIGN': ikSign_(path, body) }
-  });
-  let j = {}; try { j = JSON.parse(res.getContentText()); } catch (e) {}
-  if (res.getResponseCode() >= 300) console.warn('iKhokha ' + path + ' ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
-  return j;
+function pfSign_(pairs, pass, skipEmpty) {
+  let s = pairs.filter(p => !skipEmpty || String(p[1]).trim() !== '').map(p => p[0] + '=' + pfEnc_(String(p[1]).trim())).join('&');
+  if (pass) s += '&passphrase=' + pfEnc_(pass);
+  return md5_(s);
 }
-// Short key that goes in a pay link, so order numbers alone can't be used to look up orders.
+// Short key in the checkout link, so an order number alone can't be used to look up an order.
 function payKey_(no) {
   let salt = prop_('PAY_SALT');
   if (!salt) { salt = Utilities.getUuid(); props_().setProperty('PAY_SALT', salt); }
   return sha_(salt + '|' + no).slice(0, 12);
 }
-function payLink_(no, origin) { return (PAY_ORIGINS.test(origin || '') ? origin : SITE) + '/uv-dtf-printing/pay/?order=' + encodeURIComponent(no) + '&k=' + payKey_(no); }
+function payLink_(no, origin) {
+  return (PAY_ORIGINS.test(origin || '') ? origin : SITE) + '/uv-dtf-printing/pay/?order=' + encodeURIComponent(no) + '&k=' + payKey_(no);
+}
 function orderRow_(no) {
   const sh = ss_().getSheetByName('Orders');
   const r = rowOf_(sh, OC.no, no);
   if (!r) return null;
   const v = sh.getRange(r, 1, 1, Math.max(sh.getLastColumn(), OC.paidAt)).getValues()[0];
-  return { sh, r, no: String(v[0]), name: String(v[OC.name - 1]), email: String(v[OC.email - 1]), sheet: String(v[OC.sheet - 1]),
-    qty: Number(v[OC.qty - 1]), total: Number(v[OC.total - 1]), status: String(v[OC.status - 1]),
-    paid: Number(v[OC.paid - 1]) || 0, links: String(v[OC.links - 1] || '') };
+  const g = c => v[c - 1];
+  return { sh, r, no: String(g(OC.no)), name: String(g(OC.name)), phone: String(g(OC.phone)), email: String(g(OC.email)), where: String(g(OC.where)),
+    sheet: String(g(OC.sheet)), qty: Number(g(OC.qty)), total: Number(g(OC.total)), ship: Number(g(OC.ship)) || 0,
+    status: String(g(OC.status)), method: String(g(OC.method) || ''), paid: Number(g(OC.paid)) || 0 };
 }
 function payHeaders_(sh) {
-  [[OC.paid, 'Paid online (R)'], [OC.links, 'iKhokha payment links'], [OC.paidAt, 'Paid at']].forEach(h => {
+  [[OC.method, 'Payment method'], [OC.paid, 'Paid (R)'], [OC.payId, 'Payfast payment ID'], [OC.paidAt, 'Paid at']].forEach(h => {
     if (sh.getRange(1, h[0]).getValue() === '') sh.getRange(1, h[0]).setValue(h[1]).setFontWeight('bold');
   });
 }
-function summary_(row) {
-  const amt = payAmount_(row.no, row.total);
-  return { ok: true, order: row.no, first: row.name.trim().split(/\s+/)[0], sheet: row.sheet, qty: row.qty, total: row.total,
-    paid: row.paid > 0, canPay: amt > 0 && !(row.paid > 0), amount: amt, test: /^TEST-/.test(row.no) };
+// The fields for the form that sends the customer to Payfast. The amount always comes from the Orders tab.
+function payForm_(row, origin) {
+  const test = /^TEST-/.test(row.no), acc = pfAccount_(test);
+  if (!acc || row.paid > 0) return null;
+  const back = payLink_(row.no, origin), site = PAY_ORIGINS.test(origin || '') ? origin : SITE;
+  const first = row.name.trim().split(/\s+/)[0] || '', last = row.name.trim().split(/\s+/).slice(1).join(' ');
+  const pairs = [
+    ['merchant_id', acc.id], ['merchant_key', acc.key],
+    ['return_url', back + '&back=1'], ['cancel_url', back + '&cancelled=1'],
+    ['notify_url', site + '/.netlify/functions/payfast-itn' + (test ? '?to=test' : '')],
+    ['name_first', first.slice(0, 100)], ['name_last', last.slice(0, 100)],
+    ['email_address', validEmail_(normEmail_(row.email)) ? normEmail_(row.email) : ''],
+    ['m_payment_id', row.no], ['amount', row.total.toFixed(2)],
+    ['item_name', ('Aurora Studios UV DTF gang sheet ' + row.no).slice(0, 100)],
+    ['item_description', (row.qty + ' x ' + row.sheet).slice(0, 255)]
+  ].filter(p => String(p[1]).trim() !== '');
+  const fields = {};
+  pairs.forEach(p => fields[p[0]] = String(p[1]).trim());
+  fields.signature = pfSign_(pairs, acc.pass, true);
+  return { url: 'https://' + acc.host + '/eng/process', fields, sandbox: test };
 }
-// Asks iKhokha whether any of this order's payment links is paid; marks the order Paid if so.
-function checkPaid_(row) {
-  if (row.paid > 0 || !row.links) return row;
-  for (const id of row.links.split(',').map(x => x.trim()).filter(Boolean).reverse()) {
-    const st = ikCall_('get', '/public-api/v1/api/getStatus/' + encodeURIComponent(id));
-    if (String(st.status || '').toUpperCase() !== 'PAID') continue;
-    const rand = (Number(st.amount) || 0) / 100;
-    markPaid_(row, rand, id);
-    break;
-  }
-  return row;
-}
-function markPaid_(row, rand, linkId) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    if (Number(row.sh.getRange(row.r, OC.paid).getValue()) > 0) { row.paid = rand; return; }  // already done
-    const test = /^TEST-/.test(row.no), expected = payAmount_(row.no, row.total) || row.total;
-    const short = rand + 0.009 < expected;
-    payHeaders_(row.sh);
-    row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + (short ? 'CHECK: paid R' + rand + ' of R' + expected : 'Paid'));
-    row.sh.getRange(row.r, OC.paid).setValue(rand);
-    row.sh.getRange(row.r, OC.paidAt).setValue(new Date());
-    row.paid = rand;
-    MailApp.sendEmail({ to: SHOP_EMAIL, subject: (test ? 'TEST ' : '') + 'Paid: ' + row.name.trim() + ' - ' + row.no + ' (R' + rand.toFixed(2) + ')',
-      htmlBody: (test ? '<p style="color:#b45309"><b>TEST payment: real money, please refund it in the iKhokha dashboard.</b></p>' : '') +
-        '<p><b>' + esc_(row.name) + ' paid R' + rand.toFixed(2) + ' online for order ' + esc_(row.no) + '.</b></p>' +
-        (short ? '<p style="color:#b3261e"><b>The order total is R' + expected + '. Please check before printing.</b></p>' : '<p>The order is paid in full and ready to print.</p>') +
-        '<p>Sheet: ' + esc_(row.qty + ' x ' + row.sheet) + '<br>iKhokha payment link: ' + esc_(linkId) + '</p>' });
-  } finally { lock.releaseLock(); }
-}
-// Pay page and the "Pay now" button.
-//   { action: 'pay', order, k }                -> order summary (checks iKhokha if a link was made)
-//   { action: 'pay', order, k, start: true, origin } -> creates a payment link and returns its url
+// Checkout page:
+//   { action: 'pay', order, k, origin }              -> the order, delivery, bank details and the Payfast form
+//   { action: 'pay', order, k, method: 'eft' }       -> customer chose direct EFT: noted in Orders, email with bank details
 function pay_(o) {
   const no = String(o.order || '').trim();
-  if (!no || String(o.k || '') !== payKey_(no)) return { ok: false, error: 'That payment link is not valid. Please check it or WhatsApp us.' };
-  let row = orderRow_(no);
+  if (!no || String(o.k || '') !== payKey_(no)) return { ok: false, error: 'That checkout link is not valid. Please check it or WhatsApp us.' };
+  const row = orderRow_(no);
   if (!row) return { ok: false, error: 'We could not find that order. Please WhatsApp us.' };
-  row = checkPaid_(row);
-  const sum = summary_(row);
-  if (!o.start || !sum.canPay) return sum;
-  const back = payLink_(no, o.origin);
-  const attempt = row.links ? row.links.split(',').length + 1 : 1;
-  const res = ikCall_('post', '/public-api/v1/api/payment', {
-    entityID: prop_('IK_APP_ID'), amount: Math.round(sum.amount * 100), currency: 'ZAR',
-    requesterUrl: PAY_ORIGINS.test(o.origin || '') ? o.origin : SITE, mode: 'live',
-    description: ('Aurora Studios gang sheet ' + no).slice(0, 100), paymentReference: no,
-    externalTransactionID: no + (attempt > 1 ? '-' + attempt : ''),
-    urls: { callbackUrl: (SCRIPT_URL_RE.test(o.api || '') ? o.api : LIVE_API) + '?ik=1', successPageUrl: back + '&back=1',
-      failurePageUrl: back + '&failed=1', cancelUrl: back + '&cancelled=1' }
-  });
-  if (!res.paylinkUrl) { console.warn('iKhokha link failed for ' + no + ': ' + JSON.stringify(res)); return { ok: false, error: 'Online payment is not available right now. Please try again in a minute or WhatsApp us.' }; }
-  payHeaders_(row.sh);
-  row.sh.getRange(row.r, OC.links).setValue(row.links ? row.links + ',' + res.paylinkID : res.paylinkID);
-  sum.url = res.paylinkUrl;
-  return sum;
-}
-// iKhokha calls this (POST ...exec?ik=1) once after a payment attempt. We don't trust the body:
-// we look the link up in the Orders tab and ask iKhokha for its status.
-function ikWebhook_(o) {
-  const id = String(o.paylinkID || '').trim();
-  if (!id) return { ok: false };
-  const sh = ss_().getSheetByName('Orders');
-  const links = sh.getRange(1, OC.links, Math.max(1, sh.getLastRow()), 1).getValues();
-  for (let i = 1; i < links.length; i++) {
-    if (String(links[i][0]).split(',').map(x => x.trim()).indexOf(id) < 0) continue;
-    const row = orderRow_(String(sh.getRange(i + 1, OC.no).getValue()));
-    checkPaid_(row);
-    return { ok: true, paid: row.paid > 0 };
+  const test = /^TEST-/.test(no);
+  if (o.method === 'eft' && !(row.paid > 0)) {
+    payHeaders_(row.sh);
+    const first = !row.method;
+    row.sh.getRange(row.r, OC.method).setValue('Direct EFT');
+    if (/^(TEST \(ignore\)|New)$/.test(row.status)) row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + 'Waiting for EFT');
+    if (first && validEmail_(normEmail_(row.email))) {
+      try {
+        MailApp.sendEmail({ to: normEmail_(row.email), replyTo: SHOP_EMAIL, name: 'Aurora Studios',
+          subject: (test ? 'TEST ' : '') + 'Your gang sheet order ' + no + ': bank details',
+          htmlBody: brandEmail_(eftEmail_(row)) });
+      } catch (err) { console.warn('EFT email: ' + err.message); }
+    }
+    row.method = 'Direct EFT';
   }
-  return { ok: false, error: 'unknown link' };
+  return { ok: true, order: row.no, name: row.name, phone: row.phone, email: row.email, where: row.where,
+    sheet: row.sheet, qty: row.qty, total: row.total, ship: row.ship, method: row.method, paid: row.paid > 0, test,
+    bank: BANK, pop: SHOP_EMAIL, pay: payForm_(row, o.origin) };
+}
+function eftEmail_(row) {
+  const td = 'padding:4px 10px 4px 0;font-size:15px', tv = td + ';font-weight:bold';
+  return '<p>Hi ' + esc_(row.name.trim().split(/\s+/)[0]) + ',</p><p>Thank you for your gang sheet order <b>' + esc_(row.no) + '</b> (' +
+    esc_(row.qty + ' x ' + row.sheet) + '). Please pay <b>R' + row.total.toFixed(2) + '</b> into this account:</p>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px">' +
+    [['Account holder', BANK.holder], ['Bank', BANK.bank], ['Account number', BANK.account], ['Branch code', BANK.branch], ['Reference', row.no]]
+      .map(x => '<tr><td style="' + td + '">' + x[0] + '</td><td style="' + tv + '">' + esc_(x[1]) + '</td></tr>').join('') + '</table>' +
+    '<p>Then email your proof of payment to <a href="mailto:' + SHOP_EMAIL + '?subject=' + encodeURIComponent(row.no) + '">' + SHOP_EMAIL + '</a> with <b>' + esc_(row.no) + '</b> as the subject.</p>' +
+    '<p style="background:#fdf0dc;border-left:4px solid #b4532a;padding:8px 12px"><b>Please note:</b> we only start printing once the full amount is in our account.</p>';
+}
+
+// Payfast's payment notification (ITN), passed on by the Netlify function as the raw form body.
+function payfastItn_(o) {
+  const pairs = String(o.body || '').split('&').filter(Boolean).map(kv => {
+    const i = kv.indexOf('='), k = i < 0 ? kv : kv.slice(0, i), v = i < 0 ? '' : kv.slice(i + 1);
+    return [decodeURIComponent(k.replace(/\+/g, ' ')), decodeURIComponent(v.replace(/\+/g, ' '))];
+  });
+  const d = {}; pairs.forEach(p => d[p[0]] = p[1]);
+  const no = d.m_payment_id || '', test = /^TEST-/.test(no), acc = pfAccount_(test);
+  if (!acc) return { ok: false, error: 'payments off' };
+  // 1. Signature: every field before "signature", in the order Payfast sent them.
+  const before = [];
+  for (const p of pairs) { if (p[0] === 'signature') break; before.push(p); }
+  if (pfSign_(before, acc.pass, false) !== d.signature) { console.warn('ITN bad signature ' + no); return { ok: false, error: 'bad signature' }; }
+  if (String(d.merchant_id) !== acc.id) return { ok: false, error: 'wrong merchant' };
+  // 2. Ask Payfast to confirm it really sent this.
+  const check = UrlFetchApp.fetch('https://' + acc.host + '/eng/query/validate', { method: 'post', muteHttpExceptions: true,
+    payload: before.map(p => p[0] + '=' + pfEnc_(p[1])).join('&'), contentType: 'application/x-www-form-urlencoded' }).getContentText().trim();
+  if (check !== 'VALID') { console.warn('ITN not valid ' + no + ': ' + check); return { ok: false, error: 'not valid' }; }
+  // 3. Match the order and the amount.
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const row = orderRow_(no);
+    if (!row) return { ok: false, error: 'no order ' + no };
+    if (d.payment_status !== 'COMPLETE') return { ok: true, status: d.payment_status };
+    if (row.paid > 0) return { ok: true, already: true };
+    const gross = parseFloat(d.amount_gross), short = gross + 0.009 < row.total;
+    payHeaders_(row.sh);
+    row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + (short ? 'CHECK: paid R' + gross + ' of R' + row.total : 'Paid'));
+    row.sh.getRange(row.r, OC.method, 1, 4).setValues([['Payfast', gross, d.pf_payment_id || '', new Date()]]);
+    MailApp.sendEmail({ to: SHOP_EMAIL, subject: (test ? 'TEST ' : '') + 'Paid: ' + row.name.trim() + ' - ' + no + ' (R' + gross.toFixed(2) + ')',
+      htmlBody: (test ? '<p style="color:#b45309"><b>TEST payment from the Payfast sandbox. No real money.</b></p>' : '') +
+        '<p><b>' + esc_(row.name) + ' paid R' + gross.toFixed(2) + ' with Payfast for order ' + esc_(no) + '.</b></p>' +
+        (short ? '<p style="color:#b3261e"><b>The order total is R' + row.total + '. Do not print yet: please check.</b></p>' : '<p>The order is paid in full and ready to print.</p>') +
+        '<p>Sheet: ' + esc_(row.qty + ' x ' + row.sheet) + '<br>Payfast payment ID: ' + esc_(d.pf_payment_id || '') +
+        '<br>Payfast fee: R' + Math.abs(parseFloat(d.amount_fee) || 0).toFixed(2) + ', you receive R' + (parseFloat(d.amount_net) || 0).toFixed(2) + '</p>' });
+    return { ok: true, paid: gross };
+  } finally { lock.releaseLock(); }
 }

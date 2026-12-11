@@ -1163,10 +1163,17 @@ $("form").addEventListener("submit", async e => {
     const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(order) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || "The order could not be saved.");
-    showDone(j.order, order, null, AURORA_GANG.account ? AURORA_GANG.account.sent(j, order) : "", j.pay);
+    const savedMsg = AURORA_GANG.account ? AURORA_GANG.account.sent(j, order) : "";
+    if (j.checkout) {   // checkout is switched on: go and pay (Payfast or direct EFT)
+      try { sessionStorage.setItem("aurora_co_" + j.order, JSON.stringify({ thumb: typeof thumbnail === "function" ? thumbnail() : "", saved: savedMsg })); } catch (e) {}
+      btn.dataset.leaving = "1"; btn.textContent = "Going to checkout…";
+      location.href = j.checkout;
+      return;
+    }
+    showDone(j.order, order, null, savedMsg);
   } catch (ex) {
     fail((ex.message || "Something went wrong.") + " You can also WhatsApp us on 084 988 2977.");
-  } finally { btn.disabled = false; btn.textContent = "Send my gang sheet"; }
+  } finally { if (!btn.dataset.leaving) { btn.disabled = false; btn.textContent = "Send my gang sheet"; } }
 });
 /* confirmation popup before sending */
 let confirmPass = false;
@@ -1196,41 +1203,17 @@ function offerDownload(blob) {
   p.firstChild.href = URL.createObjectURL(blob);
   $("formErr").after(p);
 }
-function showDone(no, o, blob, savedMsg, pay) {
+function showDone(no, o, blob, savedMsg) {
   $("form").hidden = true;
-  const msg = pay
-    ? `Hi Aurora Studios, I've just sent gang sheet order ${no}: ${o.qty} × ${o.sheet.name} (${rand(o.total)}). Name: ${o.customer.name}. I'd like to pay by bank transfer, please send the details.`
-    : `Hi Aurora Studios, I've just sent gang sheet order ${no}: ${o.qty} × ${o.sheet.name} (${rand(o.total)}). Name: ${o.customer.name}. Please send me the payment details.`;
+  const msg = `Hi Aurora Studios, I've just sent gang sheet order ${no}: ${o.qty} × ${o.sheet.name} (${rand(o.total)}). Name: ${o.customer.name}. Please send me the payment details.`;
   const d = $("done"); d.hidden = false;
   d.innerHTML = `<p>${blob ? "Preview: this is what your customer sees after sending." : "Thank you! Your gang sheet has been sent."}</p><p class="ord"></p>
-    ${pay ? `<p>Pay the full amount now and we'll start printing.</p>
-    <p style="margin:0 0 .4rem"><button type="button" class="btn" id="payNow">Pay ${rand(pay.amount)} now</button></p>
-    <p class="muted">Secure payment by iKhokha: card, Instant EFT, Apple Pay or Google Pay.${o.test ? " <b>Test order: you're charged " + rand(pay.amount) + " (real money), refund it in iKhokha afterwards.</b>" : ""}</p>
-    <p class="err" id="payErr" role="alert"></p>
-    <p class="muted">Rather pay by bank transfer? <a class="wa2" target="_blank" rel="noopener">WhatsApp us</a> and we'll send our bank details.</p>`
-    : `<p>Tap below to let us know on WhatsApp. We'll check your sheet and send the payment details for the full amount (${rand(o.total)}).</p>
-    <p><a class="btn green wa2" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>Confirm on WhatsApp</a></p>`}
+    <p>Tap below to let us know on WhatsApp. We'll check your sheet and send the payment details for the full amount (${rand(o.total)}).</p>
+    <p><a class="btn green" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>Confirm on WhatsApp</a></p>
     ${savedMsg ? `<p class="muted">${savedMsg}</p>` : ""}
     <p><button type="button" class="btn small ghost" id="again">Start a new sheet</button></p>`;
   d.querySelector(".ord").textContent = "Order " + no;
-  d.querySelector("a.wa2").href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
-  if (pay) {
-    try { localStorage.setItem("aurora_last_pay", pay.link); } catch (e) {}
-    $("payNow").onclick = async () => {
-      const b = $("payNow"); b.disabled = true; b.textContent = "Opening secure payment…"; $("payErr").textContent = "";
-      try {
-        const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "pay", order: pay.order, k: pay.k, start: true, origin: location.origin, api: ORDER_API }) });
-        const j = await r.json();
-        if (j.url) { location.href = j.url; return; }
-        if (j.paid) { location.href = pay.link; return; }
-        throw new Error(j.error || "Online payment is not available right now.");
-      } catch (ex) {
-        $("payErr").textContent = (ex.message || "Something went wrong.") + " Please try again or WhatsApp us.";
-        b.disabled = false; b.textContent = `Pay ${rand(pay.amount)} now`;
-      }
-    };
-  }
+  d.querySelector("a").href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
   if (blob) {
     d.insertAdjacentHTML("afterbegin", `<p class="muted"><strong>Preview mode:</strong> nothing was sent. This is the print file Michelle would receive (${o.print.width_px} × ${o.print.height_px} px at ${o.print.dpi} dpi), plus your ${o.designs.length} original file(s) and the layout.</p><div class="ck" style="max-width:220px;margin:0 auto .6rem;border:1px solid #9b8466"><img alt="The print file" style="display:block;width:100%"></div><p><a class="btn small ghost" download="gang-sheet-preview.png">Download print file</a></p>`);
     const u = URL.createObjectURL(blob);
