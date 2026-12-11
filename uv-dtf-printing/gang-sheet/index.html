@@ -72,6 +72,13 @@ button{font:inherit}
 .req{color:var(--bad)}
 #addrWrap small{display:block;margin-top:.3rem;font-size:.85rem}
 #addrWrap small a{color:var(--wine)}
+.acWrap{position:relative}
+.ac{position:absolute;left:0;right:0;top:100%;z-index:30;margin:2px 0 0;padding:4px 0;list-style:none;background:#fffaf1;border:1px solid #cdb994;border-radius:8px;box-shadow:0 6px 18px rgba(60,30,10,.2);font-size:.95rem}
+.ac li{padding:.45rem .7rem;cursor:pointer;line-height:1.3}
+.ac li small{display:block;color:#7a6a58;font-size:.82rem}
+.ac li.on,.ac li:hover{background:#f3e6cc}
+.ac .by{cursor:default;text-align:right;font-size:.72rem;color:#8a7a66;padding:.2rem .7rem 0}
+.ac .by:hover{background:none}
 #doorWrap .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 #doorWrap .pc input{max-width:9rem}
 .btn.small{font-size:.9rem;padding:.45rem .8rem}
@@ -318,7 +325,8 @@ footer a{color:var(--cream-text)}
             <label id="lockerWrap">Which PUDO locker? <span class="req">*</span><input name="addr" id="addr" autocomplete="off" placeholder="e.g. PUDO locker at Vaal Mall, Vanderbijlpark">
               <small class="muted"><a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">Find your nearest PUDO locker on PUDO's map ↗</a> and type its name here.</small></label>
             <div id="doorWrap" hidden>
-              <label>Street address <span class="req">*</span><input id="aStreet" autocomplete="address-line1" placeholder="e.g. 12 Frikkie Meyer Blvd (and unit or complex)"></label>
+              <label class="acWrap">Street address <span class="req">*</span><input id="aStreet" autocomplete="address-line1" placeholder="e.g. 12 Frikkie Meyer Blvd (and unit or complex)" aria-autocomplete="list" aria-controls="acList">
+                <ul class="ac" id="acList" role="listbox" hidden></ul></label>
               <div class="two">
                 <label>Suburb <span class="req">*</span><input id="aSuburb" autocomplete="address-level3"></label>
                 <label>City or town <span class="req">*</span><input id="aCity" autocomplete="address-level2"></label>
@@ -460,6 +468,68 @@ function doorFill(a) {
   joinDoor();
 }
 doorIds.forEach(i => $(i).addEventListener("input", joinDoor));
+
+/* Street address search (Google Places, New). Only on when the Settings tab has google_maps_key.
+   Picking a suggestion fills street, suburb, city and postal code; the customer can still edit them.
+   One session token per search keeps the cost at the free "session" rate. */
+const addrSearch = (() => {
+  const inp = $("aStreet"), list = $("acList"), API = "https://places.googleapis.com/v1/";
+  const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let timer = 0, token = "", items = [], on = -1, seq = 0;
+  const key = () => String((CFG.settings || {}).google_maps_key || "").trim();
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+  const close = () => { list.hidden = true; items = []; on = -1; inp.setAttribute("aria-expanded", "false"); };
+  const draw = () => {
+    list.innerHTML = items.map((p, i) => `<li role="option" data-i="${i}" class="${i === on ? "on" : ""}">${esc(p.main)}<small>${esc(p.rest)}</small></li>`).join("") + `<li class="by">Address search by Google</li>`;
+    list.hidden = !items.length; inp.setAttribute("aria-expanded", String(!!items.length));
+  };
+  async function find(q) {
+    const my = ++seq;
+    if (!token) token = uuid();
+    try {
+      const r = await fetch(API + "places:autocomplete", { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key() },
+        body: JSON.stringify({ input: q, includedRegionCodes: ["za"], sessionToken: token }) });
+      const j = await r.json();
+      if (my !== seq) return;
+      items = (j.suggestions || []).map(s => s.placePrediction).filter(Boolean).slice(0, 5)
+        .map(p => ({ id: p.placeId, main: p.structuredFormat ? p.structuredFormat.mainText.text : p.text.text, rest: p.structuredFormat && p.structuredFormat.secondaryText ? p.structuredFormat.secondaryText.text.replace(/, South Africa$/, "") : "" }));
+      on = -1; draw();
+    } catch (e) { close(); }
+  }
+  async function pick(i) {
+    const p = items[i]; if (!p) return;
+    close();
+    try {
+      const r = await fetch(API + "places/" + encodeURIComponent(p.id) + "?sessionToken=" + encodeURIComponent(token),
+        { headers: { "X-Goog-Api-Key": key(), "X-Goog-FieldMask": "addressComponents" } });
+      const c = (await r.json()).addressComponents || [];
+      const get = (...types) => { for (const t of types) { const x = c.find(a => a.types.includes(t)); if (x) return x.longText; } return ""; };
+      const street = [get("street_number"), get("route")].filter(Boolean).join(" ") || p.main;
+      inp.value = street;
+      $("aSuburb").value = get("sublocality_level_1", "sublocality", "neighborhood") || $("aSuburb").value;
+      $("aCity").value = get("locality", "postal_town", "administrative_area_level_2") || $("aCity").value;
+      $("aCode").value = get("postal_code") || $("aCode").value;
+      joinDoor();
+      (get("postal_code") ? inp : $("aCode")).focus();
+    } catch (e) { inp.value = p.main; joinDoor(); }
+    token = "";
+  }
+  inp.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = inp.value.trim();
+    if (!key() || q.length < 4) return close();
+    timer = setTimeout(() => find(q), 300);
+  });
+  inp.addEventListener("keydown", e => {
+    if (list.hidden || !items.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); on = (on + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; draw(); }
+    else if (e.key === "Enter" && on >= 0) { e.preventDefault(); pick(on); }
+    else if (e.key === "Escape") close();
+  });
+  list.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+  inp.addEventListener("blur", () => setTimeout(close, 150));
+  return { close };
+})();
 function addrProblem() {
   const d = delivery();
   if (!needsAddr(d)) return null;
