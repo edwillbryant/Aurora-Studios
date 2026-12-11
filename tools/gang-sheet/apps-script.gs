@@ -81,6 +81,10 @@ function doGet(e) {
 function doPost(e) {
   let o;
   try { o = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request.' }); }
+  if (o.action === 'pay' || o.action === 'payfast_itn') {
+    try { return json_(o.action === 'pay' ? payInfo_(o) : payfastItn_(o)); }
+    catch (err) { console.warn(err); return json_({ ok: false, error: 'Sorry, something went wrong. Please try again or WhatsApp us.' }); }
+  }
   if (o.action && o.action !== 'order') {
     try { return json_(account_(o)); }
     catch (err) { return json_({ ok: false, error: err.message || 'Sorry, something went wrong. Please try again.' }); }
@@ -146,10 +150,20 @@ function doPost(e) {
       (o.originals_left_out ? '<p>Some original design files were too big to include; the print file is complete.</p>' : '') +
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
       '<a href="' + printFile.getUrl() + '">Open the print file</a></p>' +
-      '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>';
+      '<p><a href="https://wa.me/' + waNumber_(c.phone) + '">WhatsApp the customer</a></p>' +
+      (pfMode_(o.test) !== 'off' ? '<p>Payment: the customer can pay online. You get a "Paid" email when the payment comes through. ' +
+        'Payment link to send them if needed: ' + payLink_(no, SITE) + '</p>' : '');
     MailApp.sendEmail({ to: SHOP_EMAIL, subject: String(c.name).trim() + ' - ' + no, htmlBody: html, replyTo: c.email || SHOP_EMAIL });
 
-    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId, savedFor: savedId ? owner : '' });
+    // Online payment (Payfast), when switched on: the page shows a "Pay now" button.
+    let pay = null, payLink = '';
+    try {
+      const row = { no, name: String(c.name), email: String(c.email || ''), sheet: size.name, qty, total, paid: 0 };
+      pay = payForm_(row, o.origin);
+      if (pay) payLink = payLink_(no, PAY_ORIGINS.test(o.origin || '') ? o.origin : SITE);
+    } catch (err) { console.warn('Pay form: ' + err.message); }
+
+    return json_({ ok: true, order: no, total: total, deposit: deposit, saved: savedId, savedFor: savedId ? owner : '', pay, payLink });
   } catch (err) {
     return json_({ ok: false, error: 'Sorry, the order could not be saved (' + err.message + ').' });
   } finally {
@@ -513,4 +527,145 @@ function brandEmail_(inner) {
     '<div style="font-size:12px;color:' + soft + ';margin-top:12px;line-height:1.6">Michelle Bryant &middot; SW5, Vanderbijlpark<br>' +
     '<a href="' + SITE + '" style="color:' + soft + '">aurorastudiosvaal.co.za</a> &middot; <a href="mailto:' + SHOP_EMAIL + '" style="color:' + soft + '">' + SHOP_EMAIL + '</a></div></td></tr>' +
     '</table></div>';
+}
+
+/* ======================================================================
+ * Online payments (Payfast)
+ * Settings live in Project Settings > Script Properties (never in the Sheet,
+ * because the Settings tab is sent to the website):
+ *   PF_MODE         off | sandbox | live   (off = no Pay button, orders work as before)
+ *   PF_MERCHANT_ID, PF_MERCHANT_KEY, PF_PASSPHRASE   (from Payfast > Settings > Developer settings)
+ * TEST orders (from the ?test=1 link) always use the Payfast sandbox with its public test account.
+ * Payfast tells us about a payment by calling the website's Netlify function
+ * /.netlify/functions/payfast-itn, which passes it on here (action "payfast_itn").
+ * ====================================================================== */
+const PF_SANDBOX = { id: '10000100', key: '46f0cd694581a', pass: 'jt7NOE43FZPn', host: 'sandbox.payfast.co.za' };
+const PAY_ORIGINS = /^https:\/\/((www\.)?aurorastudiosvaal\.co\.za|([a-z0-9-]+--)?aurorastudiosgifts\.netlify\.app)$/;
+const OC = { no: 1, name: 3, email: 5, sheet: 7, qty: 8, total: 9, status: 14, paid: 17, payId: 18, paidAt: 19 };
+
+function props_() { return PropertiesService.getScriptProperties(); }
+function pfMode_(test) {
+  if (test) return 'sandbox';
+  const m = String(props_().getProperty('PF_MODE') || 'off').trim().toLowerCase();
+  return m === 'live' || m === 'sandbox' ? m : 'off';
+}
+function pfAccount_(mode) {
+  if (mode !== 'live') return PF_SANDBOX;
+  const p = props_();
+  return { id: String(p.getProperty('PF_MERCHANT_ID') || '').trim(), key: String(p.getProperty('PF_MERCHANT_KEY') || '').trim(),
+    pass: String(p.getProperty('PF_PASSPHRASE') || '').trim(), host: 'www.payfast.co.za' };
+}
+// PHP urlencode(), which is what Payfast's signature uses.
+function pfEnc_(v) {
+  return encodeURIComponent(String(v)).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, '+');
+}
+function md5_(t) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, t, Utilities.Charset.UTF_8)
+    .map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join('');
+}
+function pfSign_(pairs, pass, skipEmpty) {
+  let s = pairs.filter(p => !skipEmpty || String(p[1]).trim() !== '').map(p => p[0] + '=' + pfEnc_(String(p[1]).trim())).join('&');
+  if (pass) s += '&passphrase=' + pfEnc_(pass);
+  return md5_(s);
+}
+// Short key that goes in a pay link, so order numbers alone can't be used to look up orders.
+function payKey_(no) {
+  const p = props_();
+  let salt = p.getProperty('PAY_SALT');
+  if (!salt) { salt = Utilities.getUuid(); p.setProperty('PAY_SALT', salt); }
+  return sha_(salt + '|' + no).slice(0, 12);
+}
+function payLink_(no, origin) { return (origin || SITE) + '/uv-dtf-printing/pay/?order=' + encodeURIComponent(no) + '&k=' + payKey_(no); }
+function orderRow_(no) {
+  const sh = ss_().getSheetByName('Orders');
+  const r = rowOf_(sh, OC.no, no);
+  if (!r) return null;
+  const v = sh.getRange(r, 1, 1, Math.max(sh.getLastColumn(), OC.paidAt)).getValues()[0];
+  return { sh, r, no: String(v[0]), name: String(v[OC.name - 1]), email: String(v[OC.email - 1]), sheet: String(v[OC.sheet - 1]),
+    qty: Number(v[OC.qty - 1]), total: Number(v[OC.total - 1]), status: String(v[OC.status - 1]), paid: Number(v[OC.paid - 1]) || 0 };
+}
+function payHeaders_(sh) {
+  [[OC.paid, 'Paid online (R)'], [OC.payId, 'Payfast payment ID'], [OC.paidAt, 'Paid at']].forEach(h => {
+    if (sh.getRange(1, h[0]).getValue() === '') sh.getRange(1, h[0]).setValue(h[1]).setFontWeight('bold');
+  });
+}
+// The fields for the "Pay now" form that goes to Payfast. The amount always comes from the Orders tab.
+function payForm_(row, origin) {
+  const test = /^TEST-/.test(row.no), mode = pfMode_(test);
+  if (mode === 'off' || row.paid > 0) return null;
+  const acc = pfAccount_(mode);
+  if (!acc.id || !acc.key) return null;
+  if (!PAY_ORIGINS.test(origin || '')) origin = SITE;
+  const back = payLink_(row.no, origin);
+  const first = row.name.trim().split(/\s+/)[0] || '', last = row.name.trim().split(/\s+/).slice(1).join(' ');
+  const pairs = [
+    ['merchant_id', acc.id], ['merchant_key', acc.key],
+    ['return_url', back + '&back=1'], ['cancel_url', back + '&cancelled=1'],
+    ['notify_url', origin + '/.netlify/functions/payfast-itn' + (test ? '?to=test' : '')],
+    ['name_first', first.slice(0, 100)], ['name_last', last.slice(0, 100)],
+    ['email_address', validEmail_(normEmail_(row.email)) ? normEmail_(row.email) : ''],
+    ['m_payment_id', row.no], ['amount', row.total.toFixed(2)],
+    ['item_name', ('Aurora Studios UV DTF gang sheet ' + row.no).slice(0, 100)],
+    ['item_description', (row.qty + ' x ' + row.sheet).slice(0, 255)]
+  ].filter(p => String(p[1]).trim() !== '');
+  const fields = {};
+  pairs.forEach(p => fields[p[0]] = String(p[1]).trim());
+  fields.signature = pfSign_(pairs, acc.pass, true);
+  return { url: 'https://' + acc.host + '/eng/process', fields, sandbox: mode !== 'live' };
+}
+// Pay page: { action: 'pay', order, k, origin } -> order summary, paid or not, and the Pay form.
+function payInfo_(o) {
+  const no = String(o.order || '').trim();
+  if (!no || String(o.k || '') !== payKey_(no)) return { ok: false, error: 'That payment link is not valid. Please check it or WhatsApp us.' };
+  const row = orderRow_(no);
+  if (!row) return { ok: false, error: 'We could not find that order. Please WhatsApp us.' };
+  return { ok: true, order: row.no, first: row.name.trim().split(/\s+/)[0], sheet: row.sheet, qty: row.qty, total: row.total,
+    paid: row.paid > 0, pay: payForm_(row, o.origin), test: /^TEST-/.test(row.no) };
+}
+
+// Payfast's payment notification (ITN), passed on by the Netlify function as the raw form body.
+function payfastItn_(o) {
+  const body = String(o.body || '');
+  const pairs = body.split('&').filter(Boolean).map(kv => {
+    const i = kv.indexOf('='), k = i < 0 ? kv : kv.slice(0, i), v = i < 0 ? '' : kv.slice(i + 1);
+    return [decodeURIComponent(k.replace(/\+/g, ' ')), decodeURIComponent(v.replace(/\+/g, ' '))];
+  });
+  const d = {}; pairs.forEach(p => d[p[0]] = p[1]);
+  const no = d.m_payment_id || '';
+  const test = /^TEST-/.test(no), mode = pfMode_(test);
+  if (mode === 'off') return { ok: false, error: 'payments off' };
+  const acc = pfAccount_(mode);
+  // 1. Signature (every field before "signature", in the order Payfast sent them).
+  const before = [];
+  for (const p of pairs) { if (p[0] === 'signature') break; before.push(p); }
+  if (pfSign_(before, acc.pass, false) !== d.signature) { console.warn('ITN bad signature ' + no); return { ok: false, error: 'bad signature' }; }
+  if (String(d.merchant_id) !== acc.id) return { ok: false, error: 'wrong merchant' };
+  // 2. Ask Payfast to confirm it really sent this.
+  const paramString = before.map(p => p[0] + '=' + pfEnc_(p[1])).join('&');
+  const check = UrlFetchApp.fetch('https://' + acc.host + '/eng/query/validate',
+    { method: 'post', payload: paramString, contentType: 'application/x-www-form-urlencoded', muteHttpExceptions: true }).getContentText().trim();
+  if (check !== 'VALID') { console.warn('ITN not valid ' + no + ': ' + check); return { ok: false, error: 'not valid' }; }
+  // 3. Match the order and the amount.
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const row = orderRow_(no);
+    if (!row) return { ok: false, error: 'no order ' + no };
+    const gross = parseFloat(d.amount_gross);
+    if (d.payment_status !== 'COMPLETE') {
+      row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + 'Payment ' + String(d.payment_status || '').toLowerCase());
+      return { ok: true, status: d.payment_status };
+    }
+    if (row.paid > 0) return { ok: true, already: true };
+    payHeaders_(row.sh);
+    const short = Math.abs(gross - row.total) > 0.01;
+    row.sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + (short ? 'CHECK: paid R' + gross + ' of R' + row.total : 'Paid'));
+    row.sh.getRange(row.r, OC.paid, 1, 3).setValues([[gross, d.pf_payment_id || '', new Date()]]);
+    MailApp.sendEmail({ to: SHOP_EMAIL, subject: (test ? 'TEST ' : '') + 'Paid: ' + row.name.trim() + ' - ' + no + ' (R' + gross.toFixed(2) + ')',
+      htmlBody: (test ? '<p style="color:#b45309"><b>TEST payment from the Payfast sandbox. No real money.</b></p>' : '') +
+        '<p><b>' + esc_(row.name) + ' paid R' + gross.toFixed(2) + ' online for order ' + esc_(no) + '.</b></p>' +
+        (short ? '<p style="color:#b3261e"><b>The order total is R' + row.total + '. Please check before printing.</b></p>' : '<p>The order is paid in full and ready to print.</p>') +
+        '<p>Sheet: ' + esc_(row.qty + ' x ' + row.sheet) + '<br>Payfast payment ID: ' + esc_(d.pf_payment_id || '') +
+        '<br>Payfast fee: R' + Math.abs(parseFloat(d.amount_fee) || 0).toFixed(2) + ', you receive R' + (parseFloat(d.amount_net) || 0).toFixed(2) + '</p>' });
+    return { ok: true, paid: gross };
+  } finally { lock.releaseLock(); }
 }
