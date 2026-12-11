@@ -280,6 +280,7 @@ footer a{color:var(--cream-text)}
             <button class="btn small ghost" type="button" id="clear">Clear sheet</button>
             <span class="zoom" role="group" aria-label="Zoom"><button class="btn small ghost" type="button" id="zOut" aria-label="Zoom out" disabled>&#8722;</button><button class="btn small ghost" type="button" id="zFit" title="Show the whole sheet">&#128269; <span id="zPct">100%</span></button><button class="btn small ghost" type="button" id="zIn" aria-label="Zoom in">+</button></span>
             <label class="nest" title="Designs may be turned on their side to fit into leftover space"><input type="checkbox" id="nest" checked> Turn designs to fit more (nesting)</label>
+            <label class="nest" title="Space Auto arrange and Fill sheet leave between your designs">Space between designs <input type="number" id="gapIn" min="0" max="20" step="0.5" value="1" inputmode="decimal" style="width:4.5em"> mm</label>
             <span class="muted" id="fillInfo"></span>
           </div>
           <div class="sel-tools" id="selTools" hidden>
@@ -834,10 +835,11 @@ function overlaps(a, b, gap = 0) {
   return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 }
 const nestOn = () => $("nest").checked;
+const gapMm = () => { const v = parseFloat(String($("gapIn").value).replace(",", ".")); return isFinite(v) && v >= 0 ? Math.min(v, 20) : set("gap_mm"); };
 function findSpot(w, h, others) {
   // Tries every spot that touches the border or the edge of another design (plus the gap),
   // and returns the highest one, then the furthest left. Designs end up packed tightly.
-  const m = set("margin_mm"), gap = set("gap_mm"), W = sheetW() - m, H = sheetH() - m;
+  const m = set("margin_mm"), gap = gapMm(), W = sheetW() - m, H = sheetH() - m;
   const r = v => Math.round(v * 100) / 100;
   const xs = [...new Set([m, ...others.map(o => r(o.x + o.w + gap))])].filter(x => x + w <= W + 0.01).sort((p, q) => p - q);
   const ys = [...new Set([m, ...others.map(o => r(o.y + o.h + gap))])].filter(y => y + h <= H + 0.01).sort((p, q) => p - q);
@@ -1161,6 +1163,7 @@ document.addEventListener("keydown", e => {
   else if (k === "y" || (k === "z" && e.shiftKey)) { restore(redoStack, undoStack); e.preventDefault(); }
 });
 $("arrange").onclick = () => { if (items.length) { autoArrange(); render(); } };
+$("gapIn").onchange = () => { $("gapIn").value = gapMm(); if (items.length) { autoArrange(); render(); } };
 let clearArmed = 0;
 $("clear").onclick = () => {
   if (!items.length) return;
@@ -1384,6 +1387,7 @@ function showDone(no, o, blob, savedMsg) {
 /* ---------------- start ---------------- */
 (async () => {
   await loadConfig();
+  $("gapIn").value = set("gap_mm");
   drawPxTable();
   const want = new URLSearchParams(location.search).get("size");
   const k = want ? CFG.sizes.findIndex(z => z.name.toLowerCase() === want.toLowerCase()) : -1;
