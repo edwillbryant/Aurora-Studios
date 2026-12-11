@@ -122,7 +122,7 @@ h2:first-child{margin-top:0}
 </div>
 <script src="/uv-dtf-printing/gang-sheet/config.js"></script>
 <script>
-const { ORDER_API, WHATSAPP } = window.AURORA_GANG;
+const { ORDER_API, WHATSAPP, AUTO_CODES } = window.AURORA_GANG;
 const q = new URLSearchParams(location.search);
 const no = q.get("order") || "", k = q.get("k") || "";
 const left = document.getElementById("left");
@@ -141,6 +141,17 @@ async function api(more) {
   return j;
 }
 
+let autoDone = false; // true when the checkout added a size special by itself
+// Adds the special for this sheet size, unless a code is already on the order or the customer removed it.
+async function autoCode(j) {
+  if (j.paid || j.discount || j.method === "Direct EFT" || !AUTO_CODES) return j;
+  try { if (sessionStorage.getItem("aurora_noauto_" + no)) return j; } catch (e) {}
+  const size = String(j.sheet || "").trim().toLowerCase();
+  const key = Object.keys(AUTO_CODES).find(z => z.toLowerCase() === size);
+  if (!key || !AUTO_CODES[key]) return j;
+  try { const x = await api({ code: AUTO_CODES[key] }); if (!x.codeError && x.discount) { autoDone = true; return x; } } catch (e) {}
+  return j;
+}
 let onCode = null;  // re-draws the left side after a discount code changes the amount
 function summary(j, codeErr) {
   const sub = j.total - (j.ship || 0);
@@ -157,7 +168,7 @@ function summary(j, codeErr) {
     <div class="sum">
       <div class="r"><span>Subtotal · ${esc(j.qty)} sheet${j.qty == 1 ? "" : "s"}</span><span>${R(sub)}</span></div>
       <div class="r"><span>${collect ? "Collection" : "Delivery"}</span><span>${j.ship ? R(j.ship) : "Free"}</span></div>
-      ${d ? `<div class="r disc"><span>Discount<span class="chip">${esc(d.code)}${j.paid ? "" : `<button type="button" id="rmCode" aria-label="Remove discount code">×</button>`}</span>${d.label ? `<br><small>${esc(d.label)}</small>` : ""}</span><span>−${R(d.amount)}</span></div>` : ""}
+      ${d ? `<div class="r disc"><span>Discount<span class="chip">${esc(d.code)}${j.paid ? "" : `<button type="button" id="rmCode" aria-label="Remove discount code">×</button>`}</span>${d.label || autoDone ? `<br><small>${esc(d.label || "")}${autoDone ? " · added for you" : ""}</small>` : ""}</span><span>−${R(d.amount)}</span></div>` : ""}
       <div class="r tot"><span>Total</span><span><small>ZAR</small>${R(j.due)}</span></div>
     </div>
     ${j.paid ? "" : `<form class="code" id="codeForm"><input id="codeIn" placeholder="Discount code" autocomplete="off" aria-label="Discount code"><button id="codeBtn">Apply</button></form>
@@ -178,7 +189,7 @@ function summary(j, codeErr) {
     if (c) send({ code: c });
   };
   const rm = document.getElementById("rmCode");
-  if (rm) rm.onclick = () => send({ removeCode: true });
+  if (rm) rm.onclick = () => { autoDone = false; try { sessionStorage.setItem("aurora_noauto_" + no, "1"); } catch (e) {} send({ removeCode: true }); };
 }
 
 function bankTable(j) {
@@ -273,6 +284,7 @@ function showCheckout(j, alert, pick) {
   }
   try {
     let j = await api();
+    if (!q.has("back")) j = await autoCode(j);
     document.getElementById("testBar").hidden = !j.test;
     summary(j);
     if (q.has("back") && !j.paid) {
