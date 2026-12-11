@@ -89,7 +89,7 @@ function doGet(e) {
    The builder's locker search. The PUDO API key stays here (Script Properties > PUDO_API_KEY),
    never in the web page: it can also book shipments on the shop's account.
    The list is cached for 6 hours, with a copy in Drive in case PUDO is down. */
-const PUDO_LOCKERS_URL = 'https://api-tcg.co.za/lockers-data';
+const PUDO_LOCKERS_URL = 'https://api-pudo.co.za/api/v1/lockers-data';
 function lockers_(refresh) {
   const cache = CacheService.getScriptCache();
   if (!refresh) {
