@@ -81,6 +81,17 @@ button{font:inherit}
 .ac li.on,.ac li:hover{background:#f3e6cc}
 .ac .by{cursor:default;text-align:right;font-size:.72rem;color:#8a7a66;padding:.2rem .7rem 0}
 .ac .by:hover{background:none}
+.ac li .km{float:right;margin-left:.6rem;color:#7a6a58;font-size:.82rem}
+.ac li.hd{cursor:default;font-size:.78rem;color:#7a6a58;padding:.25rem .7rem}
+.ac li.hd:hover{background:none}
+.ac li.near{color:var(--wine)}
+.lkNearRow{margin:.4rem 0 0}
+.lkPicked{display:flex;gap:.6rem;align-items:flex-start;margin:.35rem 0 0;padding:.6rem .7rem;border:2px solid var(--wine);border-radius:10px;background:#fffaf1}
+.lkPicked .lkIcon{font-size:1.3rem;line-height:1}
+.lkPicked div{flex:1;min-width:0}
+.lkPicked b{display:block}
+#addrWrap .lkPicked small{margin-top:.15rem;color:#6b5a48}
+.lkChange{border:0;background:none;color:var(--wine);text-decoration:underline;cursor:pointer;font:inherit;font-size:.9rem;padding:0}
 #doorWrap .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 #doorWrap .pc input{max-width:9rem}
 .btn.small{font-size:.9rem;padding:.45rem .8rem}
@@ -325,8 +336,14 @@ footer a{color:var(--cream-text)}
           </label>
           <p class="muted" id="shipInfo" hidden style="margin:.35rem 0 0">Sent rolled in a 350 mm mailing tube with end caps, by PUDO (The Courier Guy). Usually 2 to 4 working days after printing.</p>
           <div id="addrWrap" hidden>
-            <label id="lockerWrap">Which PUDO locker? <span class="req">*</span><input name="addr" id="addr" autocomplete="off" placeholder="e.g. PUDO locker at Vaal Mall, Vanderbijlpark">
-              <small class="muted"><a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">Find your nearest PUDO locker on PUDO's map ↗</a> and type its name here.</small></label>
+            <input type="hidden" name="addr" id="addr">
+            <div id="lockerWrap">
+              <label class="acWrap" id="lkSearch">Which PUDO locker? <span class="req">*</span><input id="lkQ" autocomplete="off" placeholder="Type your town, suburb, mall or street" aria-autocomplete="list" aria-controls="lkList" aria-expanded="false">
+                <ul class="ac" id="lkList" role="listbox" hidden></ul></label>
+              <p class="lkNearRow" id="lkNearRow" hidden><button type="button" class="btn small ghost" id="lkNear">📍 Show lockers near me</button></p>
+              <div class="lkPicked" id="lkPicked" hidden><span class="lkIcon" aria-hidden="true">📦</span><div><b id="lkName"></b><small id="lkAddr"></small></div><button type="button" class="lkChange" id="lkChange">Change</button></div>
+              <small class="muted" id="lkHelp"><a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">See all PUDO lockers on PUDO's map ↗</a></small>
+            </div>
             <div id="doorWrap" hidden>
               <label class="acWrap">Street address <span class="req">*</span><input id="aStreet" autocomplete="address-line1" placeholder="e.g. 12 Frikkie Meyer Blvd (and unit or complex)" aria-autocomplete="list" aria-controls="acList">
                 <ul class="ac" id="acList" role="listbox" hidden></ul></label>
@@ -456,6 +473,7 @@ function showDelivery() {
   if (showDelivery.mode) $("addr").value = mode === "locker" ? showDelivery.locker || "" : "";
   showDelivery.mode = mode;
   if (mode === "door") doorFill($("addr").value); else joinDoor.off = true;
+  if (mode === "locker") setTimeout(() => lockerSearch.show());  // after the page script has fully run
 }
 /* Door delivery: four fields, joined into the one address the order keeps ("street, suburb, city, code"). */
 const doorIds = ["aStreet", "aSuburb", "aCity", "aCode"];
@@ -533,11 +551,127 @@ const addrSearch = (() => {
   inp.addEventListener("blur", () => setTimeout(close, 150));
   return { close };
 })();
+/* PUDO locker search. The list comes from PUDO through the Apps Script (?action=lockers), which keeps the API key.
+   Customers type a town, suburb, mall or street, or tap "near me". Picking one puts
+   "Locker name (CODE): address" in the order. If the list can't load, they type the locker name as before. */
+const lockerSearch = (() => {
+  const inp = $("lkQ"), list = $("lkList"), API = "https://places.googleapis.com/v1/";
+  const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ");
+  const gkey = () => String((CFG.settings || {}).google_maps_key || "").trim();
+  let all = null, loading = null, rows = [], on = -1, timer = 0, seq = 0, token = "", sticky = false;
+  const km = (a, b) => { const r = Math.PI / 180, dy = (b.y - a.y) * r, dx = (b.x - a.x) * r;
+    const h = Math.sin(dy / 2) ** 2 + Math.cos(a.y * r) * Math.cos(b.y * r) * Math.sin(dx / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+  const label = l => `${l.n} (${l.c}): ${l.a || l.t}`;
+  function load() {
+    if (all || loading || !ORDER_API) return loading;
+    loading = fetch(ORDER_API + "?action=lockers").then(r => r.json()).then(j => {
+      if (j && j.ok && Array.isArray(j.lockers) && j.lockers.length) {
+        all = j.lockers.map(l => Object.assign(l, { s: norm([l.n, l.a, l.t, l.c].join(" ")) }));
+        inp.placeholder = "Type your town, suburb, mall or street";
+      } else throw new Error((j && j.error) || "no lockers");
+    }).catch(e => { console.warn("PUDO lockers:", e); fallback(); }).finally(() => { loading = null; refresh(); });
+    return loading;
+  }
+  function fallback() { all = []; inp.placeholder = "e.g. PUDO locker at Vaal Mall, Vanderbijlpark"; }
+  const ready = () => !!(all && all.length);
+  function refresh() {
+    $("lkNearRow").hidden = !ready() || !navigator.geolocation;
+    $("lkHelp").innerHTML = ready() ? '<a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">See all PUDO lockers on PUDO\'s map ↗</a>'
+      : '<a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">Find your nearest PUDO locker on PUDO\'s map ↗</a> and type its name here.';
+    showPicked();
+  }
+  function showPicked() {
+    const v = $("addr").value.trim(), picked = ready() && v.length > 2;
+    $("lkPicked").hidden = !picked; $("lkSearch").hidden = picked; $("lkNearRow").hidden = picked || !ready() || !navigator.geolocation;
+    if (picked) { const m = v.match(/^(.*?):\s*(.*)$/); $("lkName").textContent = m ? m[1] : v; $("lkAddr").textContent = m ? m[2] : ""; }
+    else if (!ready()) inp.value = v;
+  }
+  const close = () => { list.hidden = true; rows = []; on = -1; sticky = false; inp.setAttribute("aria-expanded", "false"); };
+  function draw(head) {
+    list.innerHTML = (head ? `<li class="hd">${esc(head)}</li>` : "") + rows.map((r, i) => r.place
+      ? `<li role="option" data-i="${i}" class="near${i === on ? " on" : ""}">📍 Lockers near ${esc(r.main)}<small>${esc(r.rest)}</small></li>`
+      : `<li role="option" data-i="${i}" class="${i === on ? "on" : ""}">${r.d != null ? `<span class="km">${r.d < 10 ? r.d.toFixed(1) : Math.round(r.d)} km</span>` : ""}${esc(r.l.n)}<small>${esc(r.l.a || r.l.t)}${r.l.k ? " · " + esc(r.l.k) : ""}</small></li>`).join("")
+      + (rows.some(r => r.place) ? `<li class="by">Place search by Google</li>` : "");
+    list.hidden = !rows.length && !head; inp.setAttribute("aria-expanded", String(!list.hidden));
+  }
+  function nearest(pt, head) {
+    rows = all.map(l => ({ l, d: km(pt, l) })).sort((a, b) => a.d - b.d).slice(0, 8);
+    on = -1; sticky = true; draw(head); 
+  }
+  function matches(q) {
+    const words = norm(q).split(" ").filter(Boolean);
+    if (!words.length) return [];
+    return all.filter(l => words.every(w => l.s.includes(w)))
+      .map(l => ({ l, sc: (norm(l.n).startsWith(words[0]) ? 0 : 2) + (norm(l.t).includes(words[0]) ? 0 : 1) }))
+      .sort((a, b) => a.sc - b.sc || a.l.n.localeCompare(b.l.n)).slice(0, 6).map(x => ({ l: x.l }));
+  }
+  async function find(q) {
+    const my = ++seq, local = matches(q);
+    rows = local; on = -1; draw(local.length ? "" : "Looking for that place…");
+    if (!gkey() || q.length < 3) { if (!local.length) draw("No locker found with that name. Try your town or suburb."); return; }
+    if (!token) token = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random();
+    try {
+      const r = await fetch(API + "places:autocomplete", { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": gkey() },
+        body: JSON.stringify({ input: q, includedRegionCodes: ["za"], sessionToken: token }) });
+      const j = await r.json();
+      if (my !== seq) return;
+      const places = (j.suggestions || []).map(s => s.placePrediction).filter(Boolean).slice(0, local.length ? 2 : 4)
+        .map(p => ({ place: p.placeId, main: p.structuredFormat ? p.structuredFormat.mainText.text : p.text.text,
+          rest: p.structuredFormat && p.structuredFormat.secondaryText ? p.structuredFormat.secondaryText.text.replace(/, South Africa$/, "") : "" }));
+      rows = local.concat(places); on = -1;
+      draw(rows.length ? "" : "No locker found with that name. Try your town or suburb.");
+    } catch (e) { if (my === seq && !local.length) draw("No locker found with that name. Try your town or suburb."); }
+  }
+  async function placeNear(r) {
+    draw("Finding lockers near " + r.main + "…");
+    try {
+      const res = await fetch(API + "places/" + encodeURIComponent(r.place) + "?sessionToken=" + encodeURIComponent(token),
+        { headers: { "X-Goog-Api-Key": gkey(), "X-Goog-FieldMask": "location" } });
+      const loc = (await res.json()).location;
+      token = "";
+      if (!loc) throw new Error("no location");
+      nearest({ y: loc.latitude, x: loc.longitude }, "Nearest lockers to " + r.main);
+    } catch (e) { rows = []; draw("Sorry, couldn't find that place. Try typing your town."); }
+  }
+  function pick(i) {
+    const r = rows[i]; if (!r) return;
+    if (r.place) return placeNear(r);
+    $("addr").value = label(r.l); close(); inp.value = ""; showPicked();
+    $("formErr").hidden = true; $("lkChange").focus();
+  }
+  inp.addEventListener("input", () => {
+    if (!ready()) { $("addr").value = inp.value; return; }
+    clearTimeout(timer);
+    const q = inp.value.trim();
+    if (q.length < 2) return close();
+    timer = setTimeout(() => find(q), 250);
+  });
+  inp.addEventListener("keydown", e => {
+    const n = rows.length; if (list.hidden || !n) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); on = (on + (e.key === "ArrowDown" ? 1 : n - 1)) % n; draw(); }
+    else if (e.key === "Enter" && on >= 0) { e.preventDefault(); pick(on); }
+    else if (e.key === "Escape") close();
+  });
+  list.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); e.preventDefault(); if (li) pick(+li.dataset.i); });
+  inp.addEventListener("blur", () => setTimeout(() => { if (!sticky && document.activeElement !== inp) close(); }, 150));
+  document.addEventListener("click", e => { if (!list.hidden && !$("lockerWrap").contains(e.target)) close(); });
+  $("lkChange").onclick = () => { $("addr").value = ""; showPicked(); inp.focus(); };
+  $("lkNear").onclick = () => {
+    const b = $("lkNear"), t = b.textContent; b.disabled = true; b.textContent = "Finding your location…";
+    navigator.geolocation.getCurrentPosition(p => {
+      b.disabled = false; b.textContent = t;
+      nearest({ y: p.coords.latitude, x: p.coords.longitude }, "Lockers nearest to you");
+    }, () => { b.disabled = false; b.textContent = t; rows = []; draw("We couldn't get your location. Type your town or suburb instead."); sticky = true; },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  };
+  return { show() { load(); refresh(); }, ready };
+})();
 function addrProblem() {
   const d = delivery();
   if (!needsAddr(d)) return null;
   if (/locker/i.test(d.name) && !/door/i.test(d.name))
-    return $("addr").value.trim().length < 3 ? ["addr", "Please tell us which PUDO locker to send it to."] : null;
+    return $("addr").value.trim().length < 3 ? ["lkQ", lockerSearch.ready() ? "Please search for a PUDO locker and pick one from the list." : "Please tell us which PUDO locker to send it to."] : null;
   const v = i => $(i).value.trim();
   if (v("aStreet").length < 4) return ["aStreet", "Please add your street address."];
   if (v("aSuburb").length < 2) return ["aSuburb", "Please add your suburb."];
