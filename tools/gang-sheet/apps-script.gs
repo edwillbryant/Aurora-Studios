@@ -82,7 +82,12 @@ function doPost(e) {
   let o;
   try { o = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request.' }); }
   if (o.action === 'pay' || o.action === 'payfast_itn') {
-    try { return json_(o.action === 'pay' ? pay_(o) : payfastItn_(o)); }
+    try {
+      if (o.action === 'pay') return json_(pay_(o));
+      const res = payfastItn_(o);
+      console.log('Payfast notice ' + (String(o.body || '').match(/m_payment_id=([^&]*)/) || [])[1] + ': ' + JSON.stringify(res));
+      return json_(res);
+    }
     catch (err) { console.warn(err); return json_({ ok: false, error: 'Sorry, something went wrong. Please try again or WhatsApp us.' }); }
   }
   if (o.action && o.action !== 'order') {
