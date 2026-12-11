@@ -65,6 +65,10 @@ button{font:inherit}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.ghost{background:#fbf3e3;color:var(--wine);box-shadow:0 0 0 2px var(--wine) inset}
 .btn.green{background:#1f8a4c;box-shadow:0 3px 0 #146536}
+.prog{margin:.6rem 0 0}
+.prog .bar{height:10px;border-radius:999px;background:#e8dcc4;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.15)}
+.prog .bar i{display:block;height:100%;width:0;background:var(--wine);border-radius:999px;transition:width .4s ease}
+.prog p{display:flex;justify-content:space-between;gap:10px;margin:.35rem 0 0;font-size:.9rem;color:#6b5a48}
 .btn.small{font-size:.9rem;padding:.45rem .8rem}
 .btn svg{width:1.3em;height:1.3em}
 :focus-visible{outline:3px solid #f0b54a;outline-offset:2px}
@@ -309,7 +313,8 @@ footer a{color:var(--cream-text)}
           <label>Anything we should know? (optional)<textarea name="notes" placeholder="e.g. what the stickers are for, or a date you need them by"></textarea></label>
           <p class="err" id="formErr" hidden></p>
           <p style="margin:.9rem 0 0"><button class="btn" type="submit" id="send" style="width:100%">Send my gang sheet</button></p>
-          <p class="muted" style="margin:.5rem 0 0">Nothing is paid now. We check your sheet, then WhatsApp you to confirm and send the payment details (EFT or card). The full amount is paid before we print. Ready in 3 to 5 working days after payment.</p>
+          <div class="prog" id="prog" hidden><div class="bar"><i id="progBar"></i></div><p><span id="progTxt"></span><b id="progPct">0%</b></p></div>
+          <p class="muted" style="margin:.5rem 0 0">Next you'll choose how to pay: card, Instant EFT or bank transfer. The full amount is paid before we print. Ready in 3 to 5 working days after payment.</p>
         </form>
         <div class="done" id="done" hidden></div>
       </section>
@@ -1080,7 +1085,7 @@ function drawItems(x, k) {
     x.restore();
   }
 }
-async function makePrintFile() {
+async function makePrintFile(onStep) {
   if (!window.CompressionStream) throw new Error("Your browser is too old to make the print file. Please update it, or try another browser.");
   const dpi = set("print_dpi"), k = dpi / 25.4;
   const W = Math.round(sheetW() * k), H = Math.round(sheetH() * k);
@@ -1102,6 +1107,7 @@ async function makePrintFile() {
       for (let i = 4; i < W * 4; i++) rows[o + 1 + i] = (d[s0 + i] - d[s0 + i - 4]) & 255;
     }
     await wr.write(rows);
+    if (onStep) onStep(Math.min(1, (y0 + h) / H));
     await new Promise(r => setTimeout(r)); // keep the page responsive
   }
   await wr.close(); await pump;
@@ -1115,6 +1121,32 @@ async function makePrintFile() {
   return { blob: new Blob(parts, { type: "image/png" }), dpi, px: [W, H] };
 }
 const blobToB64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(",")[1]); f.readAsDataURL(b); });
+
+/* ---------------- send progress ----------------
+   Making the print file reports real progress. Google can't report upload progress
+   (that would need a CORS preflight it doesn't answer), so sending and saving are
+   estimated from the file size and creep towards 99% until the answer arrives. */
+const progress = (() => {
+  let timer = null;
+  const show = (pct, txt) => {
+    $("prog").hidden = false;
+    $("progBar").style.width = pct.toFixed(1) + "%";
+    $("progPct").textContent = Math.floor(pct) + "%";
+    if (txt) $("progTxt").textContent = txt;
+  };
+  return {
+    file(f) { show(f * 35, "Step 1 of 2: making your 300 DPI print file"); },
+    send(bytes) {
+      const mb = bytes / 1e6, secs = mb / 0.6 + 8, t0 = Date.now();  // about 0.6 MB/s upload, then Google saves the files
+      const txt = `Step 2 of 2: sending your sheet (${mb < 1 ? "under 1" : mb.toFixed(1)} MB) and saving it`;
+      clearInterval(timer);
+      timer = setInterval(() => show(35 + 64 * (1 - Math.exp(-2 * (Date.now() - t0) / 1000 / secs)), txt), 300);
+      show(35, txt);
+    },
+    done() { clearInterval(timer); show(100, "Sent!"); },
+    hide() { clearInterval(timer); $("prog").hidden = true; }
+  };
+})();
 
 /* ---------------- send ---------------- */
 $("form").addEventListener("submit", async e => {
@@ -1135,7 +1167,8 @@ $("form").addEventListener("submit", async e => {
   const confirmed = cfBoxes().filter(b => b.checked).map(b => b.value);
   const btn = $("send"); btn.disabled = true; btn.textContent = "Preparing your 300 DPI print file…";
   try {
-    const pf = await makePrintFile();
+    progress.file(0);
+    const pf = await makePrintFile(progress.file);
     const used = [...new Set(items.map(i => i.img))];
     const s = S();
     const order = {
@@ -1161,8 +1194,11 @@ $("form").addEventListener("submit", async e => {
     }
     if (!ORDER_API) return showDone("PREVIEW", order, pf.blob, AURORA_GANG.account ? AURORA_GANG.account.sent({}, order) : "");
     btn.textContent = "Sending…";
-    const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(order) });
+    const body = JSON.stringify(order);
+    progress.send(body.length);
+    const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body });
     const j = await r.json();
+    if (j.ok) progress.done();
     if (!j.ok) throw new Error(j.error || "The order could not be saved.");
     const savedMsg = AURORA_GANG.account ? AURORA_GANG.account.sent(j, order) : "";
     if (j.checkout) {   // checkout is switched on: go and pay (Payfast or direct EFT)
@@ -1174,6 +1210,7 @@ $("form").addEventListener("submit", async e => {
     }
     showDone(j.order, order, null, savedMsg);
   } catch (ex) {
+    progress.hide();
     fail((ex.message || "Something went wrong.") + " You can also WhatsApp us on 084 988 2977.");
   } finally { if (!btn.dataset.leaving) { btn.disabled = false; btn.textContent = "Send my gang sheet"; } }
 });
