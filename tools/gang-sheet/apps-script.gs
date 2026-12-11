@@ -541,7 +541,9 @@ function brandEmail_(inner) {
  * check the amount and mark the order Paid.
  * ====================================================================== */
 const BANK = { holder: 'M Bryant', bank: 'Capitec', account: '2010882004', branch: '470010' };
-const PF_SANDBOX = { id: '10000100', key: '46f0cd694581a', pass: 'jt7NOE43FZPn', host: 'sandbox.payfast.co.za' };
+// Payfast's public sandbox account. Its passphrase isn't published, so sandbox payments go unsigned and their
+// notices are trusted only after Payfast's own server check (step 2 below) and the amount check.
+const PF_SANDBOX = { id: '10000100', key: '46f0cd694581a', pass: '', host: 'sandbox.payfast.co.za', unsigned: true };
 const PAY_ORIGINS = /^https:\/\/((www\.)?aurorastudiosvaal\.co\.za|([a-z0-9-]+--)?aurorastudiosgifts\.netlify\.app)$/;
 const OC = { no: 1, name: 3, phone: 4, email: 5, where: 6, sheet: 7, qty: 8, total: 9, status: 14, ship: 15, method: 17, paid: 18, payId: 19, paidAt: 20 };
 
@@ -613,7 +615,7 @@ function payForm_(row, origin) {
   ].filter(p => String(p[1]).trim() !== '');
   const fields = {};
   pairs.forEach(p => fields[p[0]] = String(p[1]).trim());
-  fields.signature = pfSign_(pairs, acc.pass, true);
+  if (!acc.unsigned) fields.signature = pfSign_(pairs, acc.pass, true);
   return { url: 'https://' + acc.host + '/eng/process', fields, sandbox: test };
 }
 // Checkout page:
@@ -666,7 +668,7 @@ function payfastItn_(o) {
   // 1. Signature: every field before "signature", in the order Payfast sent them.
   const before = [];
   for (const p of pairs) { if (p[0] === 'signature') break; before.push(p); }
-  if (pfSign_(before, acc.pass, false) !== d.signature) { console.warn('ITN bad signature ' + no); return { ok: false, error: 'bad signature' }; }
+  if (!acc.unsigned && pfSign_(before, acc.pass, false) !== d.signature) { console.warn('ITN bad signature ' + no); return { ok: false, error: 'bad signature' }; }
   if (String(d.merchant_id) !== acc.id) return { ok: false, error: 'wrong merchant' };
   // 2. Ask Payfast to confirm it really sent this.
   const check = UrlFetchApp.fetch('https://' + acc.host + '/eng/query/validate', { method: 'post', muteHttpExceptions: true,
