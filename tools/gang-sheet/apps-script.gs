@@ -740,14 +740,17 @@ function payfastItn_(o) {
  *   One per customer  yes = each email address can use it once
  *   Active          yes/no: switch a code off at any time
  *   Times used      filled in by the script (paid orders and EFT orders)
+ *   Sizes           only for these sheet sizes, e.g. A3, 1 metre (blank = every size)
  * The customer types the code at checkout; the discount comes off before they pay.
  * ====================================================================== */
-const DC = { code: 1, type: 2, amount: 3, min: 4, start: 5, end: 6, max: 7, once: 8, active: 9, used: 10, note: 11 };
+const DC = { code: 1, type: 2, amount: 3, min: 4, start: 5, end: 6, max: 7, once: 8, active: 9, used: 10, note: 11, sizes: 12 };
 function discountTab_(ss) {
-  return tab_(ss || ss_(), 'Discounts', [
-    ['Code', 'Type (% / R / delivery)', 'Amount', 'Min order (R)', 'Starts', 'Ends', 'Max uses', 'One per customer (yes/no)', 'Active (yes/no)', 'Times used', 'Note'],
-    ['WELCOME10', '%', 10, '', '', '', '', 'yes', 'no', '', 'Example: 10% off for a new customer. Set Active to yes to use it.']
+  const sh = tab_(ss || ss_(), 'Discounts', [
+    ['Code', 'Type (% / R / delivery)', 'Amount', 'Min order (R)', 'Starts', 'Ends', 'Max uses', 'One per customer (yes/no)', 'Active (yes/no)', 'Times used', 'Note', 'Sizes (blank = all)'],
+    ['WELCOME10', '%', 10, '', '', '', '', 'yes', 'no', '', 'Example: 10% off for a new customer. Set Active to yes to use it.', '']
   ]);
+  if (sh.getRange(1, DC.sizes).getValue() === '') sh.getRange(1, DC.sizes).setValue('Sizes (blank = all)').setFontWeight('bold');
+  return sh;
 }
 function findCode_(code) {
   const c = String(code || '').trim().toUpperCase();
@@ -759,7 +762,8 @@ function findCode_(code) {
       const g = k => vals[i][DC[k] - 1];
       return { sh, r: i + 1, code: String(g('code')).trim().toUpperCase(), type: String(g('type')).trim().toLowerCase(), amount: Number(g('amount')) || 0,
         min: Number(g('min')) || 0, start: g('start'), end: g('end'), max: Number(g('max')) || 0,
-        once: /^y/i.test(String(g('once'))), active: /^y/i.test(String(g('active'))) };
+        once: /^y/i.test(String(g('once'))), active: /^y/i.test(String(g('active'))),
+        sizes: String(g('sizes') || '').split(/[,;|\n]/).map(x => x.trim()).filter(Boolean) };
     }
   }
   return null;
@@ -794,6 +798,9 @@ function checkCode_(code, row) {
   };
   if (d.start && day(d.start) > today) return { error: 'That discount code isn\'t active yet.' };
   if (d.end && day(d.end) < today) return { error: 'That discount code has expired.' };
+  const norm = x => String(x).toLowerCase().replace(/\s+/g, '');
+  if (d.sizes.length && !d.sizes.some(z => norm(z) === norm(row.sheet)))
+    return { error: 'That code is only for ' + d.sizes.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' sheets.' };
   const sub = Math.round((row.total - row.ship) * 100) / 100;
   if (d.min && sub < d.min) return { error: 'That code needs an order of at least R' + d.min + ' (before delivery).' };
   const others = codeOrders_(d.code, row.no, /^TEST-/.test(row.no));

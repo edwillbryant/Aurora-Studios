@@ -82,6 +82,7 @@ Codes live in the **Discounts** tab of the Sheet (made by `setup`, or the first 
 | One per customer | `yes` = each email address can use it once |
 | Active | `yes` to switch it on, `no` to switch it off at any time |
 | Times used | Filled in by the script (paid orders plus orders waiting for an EFT) |
+| Sizes | Only for these sheet sizes, e.g. `A3, 1 metre` (names as in the Sizes tab). Blank = every size |
 
 The discount comes off before the customer pays (Payfast is charged the lower amount, the EFT details show it).
 The Orders tab shows the code and the rand amount in columns U and V, and "To pay (R)" is updated.
