@@ -4,7 +4,7 @@
 // The script checks it (signature + asks Payfast to confirm) and marks the order Paid.
 const SCRIPTS = {
   live: "https://script.google.com/macros/s/AKfycbzniHEkCr3HPp_GoMbUbZ4nHMYdaF8C5l5061MFTVIY1DlRU8kczoOjEN-2pSGN6-21/exec",
-  test: "" // test deployment of the same script (filled in while testing)
+  test: "https://script.google.com/macros/s/AKfycbzwz805Q2BimDPS6xsK4yZbTpD1fsEXgWdnWoK2imeW91QEYmNs9GUumTrHt4BezjMZ/exec" // TEST deployment of the same script (Version 9, Payfast sandbox orders)
 };
 
 export default async (req) => {

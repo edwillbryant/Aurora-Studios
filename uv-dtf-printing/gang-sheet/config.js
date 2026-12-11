@@ -8,8 +8,8 @@
 window.AURORA_GANG = {};
 AURORA_GANG.ORDER_API = "https://script.google.com/macros/s/AKfycbzniHEkCr3HPp_GoMbUbZ4nHMYdaF8C5l5061MFTVIY1DlRU8kczoOjEN-2pSGN6-21/exec";
 // Test copy of the script, used only on Netlify preview links (e.g. deploy-preview-3--aurorastudiosgifts.netlify.app).
-// Orders sent from a preview are always marked TEST (charged the small IK_TEST_AMOUNT if payments are set up).
-AURORA_GANG.TEST_API = "";
+// Orders sent from a preview are always marked TEST and paid in the Payfast sandbox (no real money).
+AURORA_GANG.TEST_API = "https://script.google.com/macros/s/AKfycbzwz805Q2BimDPS6xsK4yZbTpD1fsEXgWdnWoK2imeW91QEYmNs9GUumTrHt4BezjMZ/exec";
 AURORA_GANG.PREVIEW = /--aurorastudiosgifts\.netlify\.app$/.test(location.hostname);
 if (AURORA_GANG.PREVIEW && AURORA_GANG.TEST_API) AURORA_GANG.ORDER_API = AURORA_GANG.TEST_API;
 AURORA_GANG.WHATSAPP = "27849882977";
