@@ -339,7 +339,7 @@ footer a{color:var(--cream-text)}
           <p class="err" id="formErr" hidden></p>
           <p style="margin:.9rem 0 0"><button class="btn" type="submit" id="send" style="width:100%">Send my gang sheet</button></p>
           <div class="prog" id="prog" hidden><div class="bar"><i id="progBar"></i></div><p><span id="progTxt"></span><b id="progPct">0%</b></p></div>
-          <p class="muted" style="margin:.5rem 0 0">Next you'll choose how to pay: card, Instant EFT or bank transfer. The full amount is paid before we print. Ready in 3 to 5 working days after payment.</p>
+          <p class="muted" id="payNote" style="margin:.5rem 0 0">Next you'll choose how to pay: card, Instant EFT or bank transfer. The full amount is paid before we print. Ready in 3 to 5 working days after payment.</p>
         </form>
         <div class="done" id="done" hidden></div>
       </section>
@@ -1388,6 +1388,11 @@ function showDone(no, o, blob, savedMsg) {
 (async () => {
   await loadConfig();
   $("gapIn").value = set("gap_mm");
+  { // what happens after Send depends on the shop's payment switch (TEST orders always get the full checkout)
+    const pm = String(CFG.settings.pay_mode || "").toLowerCase(), test = TEST;
+    if (!test && pm === "eft") $("payNote").textContent = "Next you'll get our bank details to pay by EFT. The full amount is paid before we print. Ready in 3 to 5 working days after payment.";
+    else if (!test && pm === "off") $("payNote").textContent = "We'll contact you on WhatsApp with payment details. The full amount is paid before we print. Ready in 3 to 5 working days after payment.";
+  }
   drawPxTable();
   const want = new URLSearchParams(location.search).get("size");
   const k = want ? CFG.sizes.findIndex(z => z.name.toLowerCase() === want.toLowerCase()) : -1;

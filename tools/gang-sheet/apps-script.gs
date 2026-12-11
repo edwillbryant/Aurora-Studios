@@ -72,6 +72,7 @@ function config_() {
     .filter(s => s.width_cm > 0 && s.height_cm > 0 && s.price >= 0);
   const settings = {};
   ss.getSheetByName('Settings').getDataRange().getValues().slice(1).forEach(r => { if (r[0]) settings[String(r[0]).trim()] = r[1]; });
+  settings.pay_mode = payMode_(false); // off | eft | live (from Script Properties; not a secret)
   return { sizes, settings };
 }
 
