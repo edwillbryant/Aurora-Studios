@@ -85,4 +85,4 @@ Codes live in the **Discounts** tab of the Sheet (made by `setup`, or the first 
 
 The discount comes off before the customer pays (Payfast is charged the lower amount, the EFT details show it).
 The Orders tab shows the code and the rand amount in columns U and V, and "To pay (R)" is updated.
-A code can't bring an order below R5 (Payfast's minimum). Test orders can use a code as often as you like.
+A code can't bring an order below R5 (Payfast's minimum). TEST orders only count against other TEST orders, so testing never uses up a real promotion ("Times used" shows real orders only).

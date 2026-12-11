@@ -770,12 +770,13 @@ function codeLabel_(code) {
   return /^d/.test(d.type) ? 'Free delivery' : /%/.test(d.type) ? d.amount + '% off' : 'R' + d.amount + ' off';
 }
 // Orders (other than this one) that used the code and are paid or waiting for an EFT.
-function codeOrders_(code, exceptNo) {
+// TEST orders are counted only against other TEST orders, so testing never uses up a real promotion.
+function codeOrders_(code, exceptNo, test) {
   const sh = ss_().getSheetByName('Orders'), last = sh.getLastRow();
   if (last < 2 || sh.getLastColumn() < OC.code) return [];
   const v = sh.getRange(2, 1, last - 1, OC.code).getValues();
   return v.filter(x => String(x[OC.code - 1]).toUpperCase() === code && String(x[OC.no - 1]) !== exceptNo &&
-    !/^TEST-/.test(String(x[OC.no - 1])) && (Number(x[OC.paid - 1]) > 0 || x[OC.method - 1] === 'Direct EFT'));
+    /^TEST-/.test(String(x[OC.no - 1])) === !!test && (Number(x[OC.paid - 1]) > 0 || x[OC.method - 1] === 'Direct EFT'));
 }
 function usedCount_(code) {
   const d = findCode_(code);
@@ -795,12 +796,9 @@ function checkCode_(code, row) {
   if (d.end && day(d.end) < today) return { error: 'That discount code has expired.' };
   const sub = Math.round((row.total - row.ship) * 100) / 100;
   if (d.min && sub < d.min) return { error: 'That code needs an order of at least R' + d.min + ' (before delivery).' };
-  const test = /^TEST-/.test(row.no);
-  if (!test) {
-    const others = codeOrders_(d.code, row.no);
-    if (d.max && others.length >= d.max) return { error: 'Sorry, that discount code has been used up.' };
-    if (d.once && others.some(x => normEmail_(x[OC.email - 1]) === normEmail_(row.email))) return { error: 'You\'ve already used that discount code.' };
-  }
+  const others = codeOrders_(d.code, row.no, /^TEST-/.test(row.no));
+  if (d.max && others.length >= d.max) return { error: 'Sorry, that discount code has been used up.' };
+  if (d.once && normEmail_(row.email) && others.some(x => normEmail_(x[OC.email - 1]) === normEmail_(row.email))) return { error: 'You\'ve already used that discount code.' };
   let amount;
   if (/^d/.test(d.type)) { if (!row.ship) return { error: 'That code gives free delivery, and your order has no delivery cost.' }; amount = row.ship; }
   else if (/%/.test(d.type)) amount = Math.round(sub * Math.min(d.amount, 100)) / 100;
