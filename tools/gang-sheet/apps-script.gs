@@ -88,7 +88,7 @@ function doPost(e) {
       console.log('Payfast notice ' + (String(o.body || '').match(/m_payment_id=([^&]*)/) || [])[1] + ': ' + JSON.stringify(res));
       return json_(res);
     }
-    catch (err) { console.warn(err); return json_({ ok: false, error: 'Sorry, something went wrong. Please try again or WhatsApp us.' }); }
+    catch (err) { console.warn(err); return json_({ ok: false, error: o.action === 'pay' ? 'Sorry, something went wrong. Please try again or WhatsApp us.' : String(err.message || err) }); }
   }
   if (o.action && o.action !== 'order') {
     try { return json_(account_(o)); }
