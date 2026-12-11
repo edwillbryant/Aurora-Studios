@@ -699,3 +699,10 @@ function payfastItn_(o) {
     return { ok: true, paid: gross };
   } finally { lock.releaseLock(); }
 }
+
+/* Run once from the editor (pick "authorizeCheckout" and press Run) so Google asks
+ * for the "connect to an external service" permission that Payfast checks need. */
+function authorizeCheckout() {
+  UrlFetchApp.fetch('https://www.payfast.co.za/', { muteHttpExceptions: true });
+  console.log('Checkout permission OK');
+}
