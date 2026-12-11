@@ -69,6 +69,11 @@ button{font:inherit}
 .prog .bar{height:10px;border-radius:999px;background:#e8dcc4;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.15)}
 .prog .bar i{display:block;height:100%;width:0;background:var(--wine);border-radius:999px;transition:width .4s ease}
 .prog p{display:flex;justify-content:space-between;gap:10px;margin:.35rem 0 0;font-size:.9rem;color:#6b5a48}
+.req{color:var(--bad)}
+#addrWrap small{display:block;margin-top:.3rem;font-size:.85rem}
+#addrWrap small a{color:var(--wine)}
+#doorWrap .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+#doorWrap .pc input{max-width:9rem}
 .btn.small{font-size:.9rem;padding:.45rem .8rem}
 .btn svg{width:1.3em;height:1.3em}
 :focus-visible{outline:3px solid #f0b54a;outline-offset:2px}
@@ -309,7 +314,18 @@ footer a{color:var(--cream-text)}
             <select name="delivery" id="delivery"></select>
           </label>
           <p class="muted" id="shipInfo" hidden style="margin:.35rem 0 0">Sent rolled in a 350 mm mailing tube with end caps, by PUDO (The Courier Guy). Usually 2 to 4 working days after printing.</p>
-          <label id="addrWrap" hidden><span id="addrLabel">Which PUDO locker?</span><input name="addr" id="addr" autocomplete="off"></label>
+          <div id="addrWrap" hidden>
+            <label id="lockerWrap">Which PUDO locker? <span class="req">*</span><input name="addr" id="addr" autocomplete="off" placeholder="e.g. PUDO locker at Vaal Mall, Vanderbijlpark">
+              <small class="muted"><a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">Find your nearest PUDO locker on PUDO's map ↗</a> and type its name here.</small></label>
+            <div id="doorWrap" hidden>
+              <label>Street address <span class="req">*</span><input id="aStreet" autocomplete="address-line1" placeholder="e.g. 12 Frikkie Meyer Blvd (and unit or complex)"></label>
+              <div class="two">
+                <label>Suburb <span class="req">*</span><input id="aSuburb" autocomplete="address-level3"></label>
+                <label>City or town <span class="req">*</span><input id="aCity" autocomplete="address-level2"></label>
+              </div>
+              <label class="pc">Postal code <span class="req">*</span><input id="aCode" inputmode="numeric" maxlength="4" autocomplete="postal-code" placeholder="e.g. 1911"></label>
+            </div>
+          </div>
           <label>Anything we should know? (optional)<textarea name="notes" placeholder="e.g. what the stickers are for, or a date you need them by"></textarea></label>
           <p class="err" id="formErr" hidden></p>
           <p style="margin:.9rem 0 0"><button class="btn" type="submit" id="send" style="width:100%">Send my gang sheet</button></p>
@@ -421,8 +437,40 @@ const needsAddr = d => d.fee > 0 || /pudo|courier|locker|door/i.test(d.name);
 function showDelivery() {
   const d = delivery(), on = needsAddr(d), locker = /locker/i.test(d.name) && !/door/i.test(d.name);
   $("addrWrap").hidden = !on; $("shipInfo").hidden = !/pudo/i.test(d.name);
-  $("addrLabel").textContent = locker ? "Which PUDO locker? (name or suburb)" : "Delivery address";
-  $("addr").placeholder = locker ? "e.g. Vaal Mall, Vanderbijlpark" : "Street, suburb, town and postal code";
+  $("lockerWrap").hidden = !locker; $("doorWrap").hidden = locker;
+  const mode = !on ? "" : locker ? "locker" : "door";
+  if (mode === showDelivery.mode) return;
+  // keep what was typed for each kind, so switching back and forth doesn't mix a locker name into an address
+  if (showDelivery.mode === "locker") showDelivery.locker = $("addr").value;
+  if (showDelivery.mode) $("addr").value = mode === "locker" ? showDelivery.locker || "" : "";
+  showDelivery.mode = mode;
+  if (mode === "door") doorFill($("addr").value); else joinDoor.off = true;
+}
+/* Door delivery: four fields, joined into the one address the order keeps ("street, suburb, city, code"). */
+const doorIds = ["aStreet", "aSuburb", "aCity", "aCode"];
+function joinDoor() { if (!joinDoor.off) $("addr").value = doorIds.map(i => $(i).value.trim()).filter(Boolean).join(", "); }
+function doorFill(a) {
+  joinDoor.off = false;
+  if (doorIds.some(i => $(i).value)) return joinDoor();
+  const parts = String(a || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (!parts.length) return;
+  const code = /^\d{4}$/.test(parts[parts.length - 1]) ? parts.pop() : "";
+  const city = parts.length > 2 ? parts.pop() : "", suburb = parts.length > 1 ? parts.pop() : "";
+  $("aStreet").value = parts.join(", "); $("aSuburb").value = suburb; $("aCity").value = city; $("aCode").value = code;
+  joinDoor();
+}
+doorIds.forEach(i => $(i).addEventListener("input", joinDoor));
+function addrProblem() {
+  const d = delivery();
+  if (!needsAddr(d)) return null;
+  if (/locker/i.test(d.name) && !/door/i.test(d.name))
+    return $("addr").value.trim().length < 3 ? ["addr", "Please tell us which PUDO locker to send it to."] : null;
+  const v = i => $(i).value.trim();
+  if (v("aStreet").length < 4) return ["aStreet", "Please add your street address."];
+  if (v("aSuburb").length < 2) return ["aSuburb", "Please add your suburb."];
+  if (v("aCity").length < 2) return ["aCity", "Please add your city or town."];
+  if (!/^\d{4}$/.test(v("aCode"))) return ["aCode", "Please add your 4-digit postal code."];
+  return null;
 }
 $("delivery").addEventListener("change", () => { showDelivery(); update(); });
 const orderTotal = () => S().price * qty + delivery().fee;
@@ -1161,7 +1209,8 @@ $("form").addEventListener("submit", async e => {
   if (!String(f.get("name")).trim()) return fail("Please add your name.");
   if (String(f.get("phone")).replace(/\D/g, "").length < 9) return fail("Please add a WhatsApp number we can reach you on.");
   if (!$("delivery").value) { $("delivery").focus(); return fail("Please choose collection or delivery."); }
-  if (needsAddr(delivery()) && String(f.get("addr") || "").trim().length < 3) return fail(/locker/i.test(delivery().name) && !/door/i.test(delivery().name) ? "Please tell us which PUDO locker to send it to." : "Please add your delivery address.");
+  const ap = addrProblem();
+  if (ap) { $(ap[0]).focus(); return fail(ap[1]); }
   if (!confirmPass) return openConfirm();
   confirmPass = false;
   const confirmed = cfBoxes().filter(b => b.checked).map(b => b.value);

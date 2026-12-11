@@ -68,8 +68,8 @@ let pendingDel = null;
 function applyDelivery() {
   const sel = $("delivery");
   if (!pendingDel || sel.value || ![...sel.options].some(o => o.value === pendingDel.del)) return;
+  if (pendingDel.addr && !$("addr").value) $("addr").value = pendingDel.addr;  // before "change", so door delivery can split it into its fields
   sel.value = pendingDel.del; sel.dispatchEvent(new Event("change"));
-  if (pendingDel.addr && !$("addr").value) $("addr").value = pendingDel.addr;
   pendingDel = null;
 }
 // the delivery list is filled once the prices have loaded
