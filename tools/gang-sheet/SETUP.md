@@ -46,20 +46,22 @@ Day to day:
 - **Orders** tab: the **Account** column shows the email of a signed-in customer.
 - Sign-in codes are emails too, so they count toward Google's limit of about 100 emails a day.
 
-## Online payments (iKhokha)
+## Checkout: Payfast or direct EFT
 
-Customers can pay for a gang sheet online straight after sending it (card, Instant EFT, Apple Pay, Google Pay), through Michelle's iKhokha account. The money goes to the same iKhokha account as the card machine.
+After sending a gang sheet, the customer goes straight to a checkout page (`/uv-dtf-printing/pay/?order=...`) showing their details and the order total. They choose:
 
-How it works: after sending, the customer sees **Pay now**. We create an iKhokha payment link for the amount in the **Orders** tab (never the amount from the browser) and send them to iKhokha's secure page. When they've paid, iKhokha tells the script and the website checks too. The order's **Status** becomes **Paid**, the **Paid online (R)** and **Paid at** columns fill in, and the shop gets a "Paid: name - order" email. Customers who'd rather pay by bank transfer can still WhatsApp. Each order also has its own pay page (`/uv-dtf-printing/pay/?order=...`), which is in the shop's order email to send a customer who didn't pay straight away.
+- **Payfast** (card, Instant EFT, Capitec Pay, SnapScan): they pay on Payfast's secure page. Payfast tells the website, which checks the payment with Payfast and marks the order **Paid** in the **Orders** tab (columns **Payment method**, **Paid (R)**, **Payfast payment ID**, **Paid at**). You get a "Paid: name - order" email.
+- **Direct EFT**: they see the bank details, with the order number as reference, and get them by email too. The order's Status becomes **Waiting for EFT**. They email proof of payment to aurorastudios74@gmail.com with the order number as the subject. Check your bank, then set the Status to **Paid** yourself.
 
-To switch it on (one time):
+Before paying, the customer must tick that printing only starts once the full amount is paid. Only print orders whose Status is **Paid**. The shop's order email holds the checkout link, to send a customer who didn't finish paying.
 
-1. In the iK Merchant Dashboard: **iK Pay API > Generate New IK API Key**. Keep the **Application ID** and **Application Secret** private.
-2. In Apps Script: **Project Settings (gear) > Script Properties > Add script property**, and add:
-   - `IK_APP_ID`: the Application ID
-   - `IK_APP_SECRET`: the Application Secret
-   - `PAY_MODE`: `live` (or `off` to hide the Pay button again; orders then work as before)
-   - `IK_TEST_AMOUNT`: for example `5`. TEST orders (from the `?test=1` link) are charged this many rand, which is real money, so refund it in the iKhokha dashboard. Leave it out to hide the Pay button on TEST orders.
-3. Paste the new `apps-script.gs`, **Save**, then **Deploy > Manage deployments > Edit > Version: New version > Deploy**. Google asks once for permission to "connect to an external service" (that's iKhokha).
+Settings (Apps Script: **Project Settings (gear) > Script Properties**):
 
-Fees (Dec 2026, excl. VAT): local cards 2.85%, Instant EFT 2%, international cards 3.25%, R2.50 per daily payout, no monthly fee.
+- `PAY_MODE`: `off` (no checkout; customers WhatsApp for payment details, as before), `eft` (checkout with direct EFT only) or `live` (Payfast and direct EFT)
+- `PF_MERCHANT_ID`, `PF_MERCHANT_KEY`, `PF_PASSPHRASE`: from Payfast **Settings > Developer settings** (set a Salt Passphrase there first)
+
+TEST orders (the `?test=1` link) always get the checkout and pay in the Payfast sandbox, with no real money. Sandbox card or wallet details are shown on the sandbox page.
+
+The bank details are in `BANK` near the bottom of `apps-script.gs`. Payfast payment notices come in through the website (`netlify/functions/payfast-itn.mjs`), because Google Apps Script can't answer Payfast the way it needs.
+
+After pasting a new `apps-script.gs`: **Save**, then **Deploy > Manage deployments > Edit > Version: New version > Deploy**. Google asks once for permission to "connect to an external service" (that's Payfast, to confirm payments).
