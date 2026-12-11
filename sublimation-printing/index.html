@@ -278,6 +278,28 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .cat-page .products{margin-top:2rem}
 @media (min-width:901px){.cat-page .products.n2{grid-template-columns:repeat(2,1fr);max-width:640px}.cat-page .products.n1{grid-template-columns:1fr;max-width:320px}.cat-page .products.n4{grid-template-columns:repeat(2,1fr);max-width:640px}}
 /* UV DTF product page: picture left, size, price and builder button right */
+/* UV DTF intro specials */
+.promo{max-width:980px;margin:1.4rem auto 0;text-align:center}
+.promo-tag{display:inline-block;margin:0;background:var(--wine);color:#fff3e3;font-family:var(--f-script);font-size:clamp(1.7rem,4vw,2.2rem);padding:.1rem 1.4rem .3rem;transform:rotate(-1.5deg);box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.coupons{display:grid;gap:1.1rem;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:1.2rem}
+.coupon{position:relative;padding:1.1rem .9rem 1.2rem;display:flex;flex-direction:column;align-items:center;gap:.25rem}
+.coupon::before{content:"";position:absolute;inset:9px;border:2px dashed var(--wine);border-radius:4px;pointer-events:none}
+.coupons .coupon:nth-child(1){transform:rotate(-1.4deg)}.coupons .coupon:nth-child(3){transform:rotate(1.2deg)}
+.coupon .pct{font-family:var(--f-head);font-size:2.6rem;line-height:1;color:var(--wine)}
+.coupon .pct small{display:block;font-size:.45em;letter-spacing:.06em}
+.coupon .sz{font-family:var(--f-head);font-size:1.2rem;color:var(--ink)}
+.code{font:700 1rem/1 var(--f-body);letter-spacing:.03em;color:#ffe296;background:var(--wine);border:0;border-radius:99px;padding:.55rem 1rem;margin-top:.35rem;cursor:pointer;box-shadow:0 2px 0 var(--wine-deep)}
+.code:hover{background:var(--wine-deep)}
+.code:focus-visible{outline:3px solid #e8b04a;outline-offset:2px}
+.promo-note{margin:.9rem auto 0;max-width:60ch;font-size:.92rem;color:var(--cream-text)}
+.uvp-off{display:block;margin-top:.35rem;font-size:.95rem;color:var(--holly);font-weight:700}
+.uvp-off s{color:var(--ink-soft);font-weight:400}
+.svc-promo{position:absolute;top:-6px;right:-34px;z-index:2;background:var(--wine);color:#fff3e3;font-family:var(--f-head);font-size:.85rem;line-height:1.15;padding:.35rem .75rem;transform:rotate(8deg);box-shadow:0 3px 8px rgba(0,0,0,.4);white-space:nowrap}
+.svc-promo b{color:#ffe296}
+.medal-link{position:relative}
+.promo-strip{display:block;max-width:720px;margin:.8rem auto 0;padding:.55rem 1rem;text-align:center;background:rgba(122,31,43,.92);color:#fff3e3;border-radius:6px;text-decoration:none;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.promo-strip b{color:#ffe296}
+.promo-strip:hover{background:var(--wine-deep)}
 .uvp{display:grid;gap:1.6rem;grid-template-columns:minmax(0,1fr);max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
 @media (min-width:760px){.uvp{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
 .uvp-pic img{width:100%;height:auto;border-radius:8px;background:#fff8ec;box-shadow:0 4px 12px rgba(0,0,0,.2)}
@@ -473,8 +495,12 @@ document.getElementById('copy').addEventListener('click',function(){
 (function(){
   var sec=document.getElementById('uv-dtf');if(!sec||sec.hidden)return;
   var sel=document.getElementById('uvSize'),price=document.getElementById('uvPrice'),go=document.getElementById('uvGo');
-  function show(){var o=sel.options[sel.selectedIndex];if(!o)return;price.textContent='R'+Number(o.dataset.price).toLocaleString('en-ZA');go.href='/uv-dtf-printing/gang-sheet/?size='+encodeURIComponent(o.value)}
+  var off=document.getElementById('uvOff'),DEALS={'1 metre':[15,'INTRO1M_15'],'half metre':[10,'INTROHALF_10'],'a3':[5,'INTROA3A4_5'],'a4':[5,'INTROA3A4_5']};
+  function show(){var o=sel.options[sel.selectedIndex];if(!o)return;price.textContent='R'+Number(o.dataset.price).toLocaleString('en-ZA');var d=DEALS[String(o.value).toLowerCase()];if(off){if(d){var n=Math.round(o.dataset.price*(100-d[0]))/100;off.innerHTML='R'+n.toLocaleString('en-ZA',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})+' with code '+d[1]+' ('+d[0]+'% off your first order)'}else off.textContent=''}go.href='/uv-dtf-printing/gang-sheet/?size='+encodeURIComponent(o.value)}
   sel.addEventListener('change',show);show();
+  [].forEach.call(sec.querySelectorAll('.code'),function(b){b.addEventListener('click',function(){var c=b.dataset.code;
+    function done(){b.textContent='Copied!';setTimeout(function(){b.textContent=c},1500)}
+    if(navigator.clipboard)navigator.clipboard.writeText(c).then(done,function(){});else{var t=document.createElement('textarea');t.value=c;document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){}t.remove()}})});
   var s=document.createElement('script');s.src='/uv-dtf-printing/gang-sheet/config.js';
   s.onload=function(){var api=window.AURORA_GANG&&AURORA_GANG.ORDER_API;if(!api)return;
     fetch(api+'?action=config').then(function(r){return r.json()}).then(function(j){
