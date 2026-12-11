@@ -45,3 +45,21 @@ Day to day:
 - **How long designs are kept:** `keep_designs_months` in **Settings**. A design is deleted that many months after it was last opened or ordered. The clean-up runs every night at about 2 am.
 - **Orders** tab: the **Account** column shows the email of a signed-in customer.
 - Sign-in codes are emails too, so they count toward Google's limit of about 100 emails a day.
+
+## Online payments (iKhokha)
+
+Customers can pay for a gang sheet online straight after sending it (card, Instant EFT, Apple Pay, Google Pay), through Michelle's iKhokha account. The money goes to the same iKhokha account as the card machine.
+
+How it works: after sending, the customer sees **Pay now**. We create an iKhokha payment link for the amount in the **Orders** tab (never the amount from the browser) and send them to iKhokha's secure page. When they've paid, iKhokha tells the script and the website checks too. The order's **Status** becomes **Paid**, the **Paid online (R)** and **Paid at** columns fill in, and the shop gets a "Paid: name - order" email. Customers who'd rather pay by bank transfer can still WhatsApp. Each order also has its own pay page (`/uv-dtf-printing/pay/?order=...`), which is in the shop's order email to send a customer who didn't pay straight away.
+
+To switch it on (one time):
+
+1. In the iK Merchant Dashboard: **iK Pay API > Generate New IK API Key**. Keep the **Application ID** and **Application Secret** private.
+2. In Apps Script: **Project Settings (gear) > Script Properties > Add script property**, and add:
+   - `IK_APP_ID`: the Application ID
+   - `IK_APP_SECRET`: the Application Secret
+   - `PAY_MODE`: `live` (or `off` to hide the Pay button again; orders then work as before)
+   - `IK_TEST_AMOUNT`: for example `5`. TEST orders (from the `?test=1` link) are charged this many rand, which is real money, so refund it in the iKhokha dashboard. Leave it out to hide the Pay button on TEST orders.
+3. Paste the new `apps-script.gs`, **Save**, then **Deploy > Manage deployments > Edit > Version: New version > Deploy**. Google asks once for permission to "connect to an external service" (that's iKhokha).
+
+Fees (Dec 2026, excl. VAT): local cards 2.85%, Instant EFT 2%, international cards 3.25%, R2.50 per daily payout, no monthly fee.

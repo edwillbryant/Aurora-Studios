@@ -34,7 +34,7 @@ h1{font-family:var(--f-script);font-weight:400;color:var(--parch);font-size:clam
 </style>
 </head>
 <body>
-<div class="test" id="testBar" hidden>Test payment: Payfast sandbox, no real money.</div>
+<div class="test" id="testBar" hidden>Test order: the payment is real money (a small test amount). Refund it in iKhokha afterwards.</div>
 <div class="wrap">
   <div class="top"><a href="/uv-dtf-printing/">&larr; UV DTF printing</a> &nbsp;·&nbsp; <a href="/">Aurora Studios</a></div>
   <h1>Pay for your order</h1>
@@ -50,9 +50,9 @@ const rand = n => "R" + Number(n).toLocaleString("en-ZA", { minimumFractionDigit
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const wa = text => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
 
-async function info() {
+async function info(start) {
   const r = await fetch(ORDER_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ action: "pay", order: no, k, origin: location.origin }) });
+    body: JSON.stringify({ action: "pay", order: no, k, start: !!start, origin: location.origin, api: ORDER_API }) });
   return r.json();
 }
 function show(j, note) {
@@ -60,19 +60,28 @@ function show(j, note) {
   const head = `<p class="muted">${j.first ? "Hi " + esc(j.first) + ", this" : "This"} is your gang sheet order</p><p class="ord">${esc(j.order)}</p>
     <p>${esc(j.qty)} × ${esc(j.sheet)}</p>`;
   if (j.paid) {
-    box.innerHTML = head + `<p class="ok">Paid. Thank you!</p><p>We've received your payment of ${rand(j.total)} and will start printing. We'll WhatsApp you when it's ready.</p>
+    box.innerHTML = head + `<p class="ok">Paid. Thank you!</p><p>We've received your payment and will start printing. We'll WhatsApp you when it's ready.</p>
       <p><a class="btn ghost" href="/uv-dtf-printing/gang-sheet/">Build another sheet</a></p>`;
     return;
   }
-  box.innerHTML = head + (note || "") + `<p class="amt">${rand(j.total)}</p>` +
-    (j.pay ? `<form method="post" action="${esc(j.pay.url)}" id="pf"><button class="btn" type="submit">Pay ${rand(j.total)} now</button></form>
-      <p class="muted">Secure payment by Payfast: card, Instant EFT, Capitec Pay or SnapScan.</p>`
+  box.innerHTML = head + (note || "") + `<p class="amt">${rand(j.canPay ? j.amount : j.total)}</p>` +
+    (j.canPay ? `<p><button class="btn" type="button" id="payNow">Pay ${rand(j.amount)} now</button></p>
+      <p class="muted">Secure payment by iKhokha: card, Instant EFT, Apple Pay or Google Pay.</p><p class="err" id="payErr"></p>`
       : `<p>Online payment isn't available for this order right now.</p>`) +
     `<p class="muted">Rather pay by bank transfer? <a href="${wa(`Hi Aurora Studios, I'd like to pay for gang sheet order ${j.order} (${rand(j.total)}) by bank transfer. Please send the details.`)}" target="_blank" rel="noopener">WhatsApp us</a> and we'll send our bank details.</p>`;
-  if (j.pay) {
-    const f = document.getElementById("pf");
-    for (const [key, v] of Object.entries(j.pay.fields)) { const i = document.createElement("input"); i.type = "hidden"; i.name = key; i.value = v; f.appendChild(i); }
-  }
+  const b = document.getElementById("payNow");
+  if (b) b.onclick = async () => {
+    b.disabled = true; b.textContent = "Opening secure payment…";
+    try {
+      const x = await info(true);
+      if (x.url) { location.href = x.url; return; }
+      if (x.paid) { show(x); return; }
+      throw new Error(x.error || "Online payment is not available right now.");
+    } catch (e) {
+      document.getElementById("payErr").textContent = (e.message || "Something went wrong.") + " Please try again or WhatsApp us.";
+      b.disabled = false; b.textContent = `Pay ${rand(j.amount)} now`;
+    }
+  };
 }
 (async () => {
   if (!no || !k || !ORDER_API) { box.innerHTML = `<p class="err">This payment link is incomplete.</p><p><a class="btn green" href="${wa("Hi Aurora Studios, my payment link isn't working.")}">WhatsApp us</a></p>`; return; }
@@ -80,16 +89,17 @@ function show(j, note) {
     let j = await info();
     if (!j.ok) throw new Error(j.error);
     if (q.has("back") && !j.paid) {
-      // Back from Payfast: the payment notice can take a few seconds to reach us.
+      // Back from iKhokha: the payment notice can take a few seconds to reach us.
       box.innerHTML = `<p class="ord">${esc(j.order)}</p><p>Checking your payment…</p>`;
-      for (let i = 0; i < 8 && !j.paid; i++) { await new Promise(r => setTimeout(r, 3000)); j = await info(); }
+      for (let i = 0; i < 5 && !j.paid; i++) { await new Promise(r => setTimeout(r, 3000)); j = await info(); }
       if (!j.paid) {
-        box.innerHTML = `<p class="ord">${esc(j.order)}</p><p class="ok">Thank you!</p><p>Payfast is still confirming your payment. You'll get a receipt from Payfast by email, and we'll WhatsApp you once it's through. There's no need to pay again.</p>
+        box.innerHTML = `<p class="ord">${esc(j.order)}</p><p class="ok">Thank you!</p><p>iKhokha is still confirming your payment. We'll WhatsApp you once it's through, so there's no need to pay again.</p>
           <p class="muted">If you're not sure the payment went through, <a href="${wa(`Hi Aurora Studios, I've just paid for gang sheet order ${j.order}.`)}">WhatsApp us</a>.</p>`;
         return;
       }
     }
-    show(j, q.has("cancelled") ? `<p class="err">The payment was cancelled. You can try again below.</p>` : "");
+    show(j, q.has("cancelled") ? `<p class="err">The payment was cancelled. You can try again below.</p>`
+      : q.has("failed") ? `<p class="err">The payment didn't go through. You can try again below, or use another card.</p>` : "");
   } catch (e) {
     box.innerHTML = `<p class="err">${esc(e.message || "Something went wrong.")}</p><p><a class="btn green" href="${wa(`Hi Aurora Studios, I need help paying for order ${no}.`)}">WhatsApp us</a></p>`;
   }
