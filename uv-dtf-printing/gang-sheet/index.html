@@ -1054,7 +1054,8 @@ drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") 
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => addFiles([...e.dataTransfer.files]));
 addEventListener("resize", () => layoutSheet());
-addEventListener("beforeunload", e => { if (items.length && !$("form").hidden) { e.preventDefault(); e.returnValue = ""; } });
+let goingToCheckout = false;  // the sheet is sent, so leaving for the checkout page loses nothing
+addEventListener("beforeunload", e => { if (items.length && !$("form").hidden && !goingToCheckout) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ---------------- print file ----------------
    A transparent PNG at exactly print_dpi (300) for every sheet size, with the DPI
@@ -1167,6 +1168,7 @@ $("form").addEventListener("submit", async e => {
     if (j.checkout) {   // checkout is switched on: go and pay (Payfast or direct EFT)
       try { sessionStorage.setItem("aurora_co_" + j.order, JSON.stringify({ thumb: typeof thumbnail === "function" ? thumbnail() : "", saved: savedMsg })); } catch (e) {}
       btn.dataset.leaving = "1"; btn.textContent = "Going to checkout…";
+      goingToCheckout = true;
       location.href = j.checkout;
       return;
     }
