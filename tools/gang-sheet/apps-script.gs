@@ -77,7 +77,76 @@ function config_() {
 }
 
 function doGet(e) {
+  const a = e && e.parameter && e.parameter.action;
+  if (a === 'lockers') {
+    try { return json_({ ok: true, lockers: lockers_(e.parameter.refresh === '1') }); }
+    catch (err) { console.warn(err); return json_({ ok: false, error: 'Locker list not available right now.' }); }
+  }
   return json_(config_());
+}
+
+/* ---------------- PUDO lockers ----------------
+   The builder's locker search. The PUDO API key stays here (Script Properties > PUDO_API_KEY),
+   never in the web page: it can also book shipments on the shop's account.
+   The list is cached for 6 hours, with a copy in Drive in case PUDO is down. */
+const PUDO_LOCKERS_URL = 'https://api.portal.thecourierguy.co.za/pickup-points?type=locker';
+function lockers_(refresh) {
+  const cache = CacheService.getScriptCache();
+  if (!refresh) {
+    const n = Number(cache.get('lk_n') || 0);
+    if (n) {
+      const parts = cache.getAll(Array.from({ length: n }, (_, i) => 'lk_' + i));
+      const txt = Array.from({ length: n }, (_, i) => parts['lk_' + i] || '').join('');
+      try { if (Object.keys(parts).length === n) return JSON.parse(txt); } catch (err) {}
+    }
+  }
+  let list;
+  try { list = fetchLockers_(); }
+  catch (err) {
+    console.warn('PUDO lockers: ' + err);
+    const f = folder_().getFilesByName('pudo-lockers.json');
+    if (!f.hasNext()) throw err;
+    return JSON.parse(f.next().getBlob().getDataAsString());   // last good copy
+  }
+  const txt = JSON.stringify(list), size = 90000, pieces = {};
+  for (let i = 0; i * size < txt.length; i++) pieces['lk_' + i] = txt.slice(i * size, (i + 1) * size);
+  try { cache.putAll(pieces, 21600); cache.put('lk_n', String(Object.keys(pieces).length), 21600); } catch (err) { console.warn(err); }
+  const dir = folder_(), old = dir.getFilesByName('pudo-lockers.json');
+  if (old.hasNext()) old.next().setContent(txt); else dir.createFile('pudo-lockers.json', txt, 'application/json');
+  return list;
+}
+
+function fetchLockers_() {
+  const key = String(props_().getProperty('PUDO_API_KEY') || '').trim();
+  if (!key) throw new Error('PUDO_API_KEY is not set in Script Properties');
+  // PUDO is now run by The Courier Guy: lockers come from its portal API (ShipLogic), key as a Bearer token.
+  const r = UrlFetchApp.fetch(PUDO_LOCKERS_URL, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('PUDO answered ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  const raw = JSON.parse(r.getContentText()).pickup_points || [];
+  // Keep only what the search needs: code, name, address, town, where to find it, lat, lng.
+  return raw.filter(p => !p.type || p.type === 'locker').map(p => {
+    const ad = p.address || {};
+    // street_address often repeats the suburb, town and code already: keep each part once.
+    const seen = {}, street = [ad.street_address, ad.local_area, ad.city, ad.code].join(',').split(',')
+      .map(x => x.trim().replace(/^0+\s+/, '')).filter(x => x && !/^south africa$/i.test(x))
+      .filter(x => { const k = x.toLowerCase().replace(/[^a-z0-9]/g, ''); return seen[k] ? false : (seen[k] = true); }).join(', ');
+    return {
+      c: String(p.pickup_point_id || ''),
+      n: String(p.name || '').trim(),
+      a: street || String(ad.entered_address || '').replace(/,?\s*South Africa\s*$/i, ''),
+      t: String(ad.city || '').trim(),
+      k: '',
+      d: String(p.description || '').trim().slice(0, 90),
+      y: Math.round(Number(p.lat) * 1e5) / 1e5,
+      x: Math.round(Number(p.lng) * 1e5) / 1e5
+    };
+  }).filter(l => l.c && l.n && isFinite(l.y) && isFinite(l.x) && l.y !== 0);
+}
+
+/* Run from the editor to check the PUDO key: logs how many lockers came back and the first one. */
+function testPudoLockers() {
+  const list = lockers_(true);
+  console.log(list.length + ' lockers. First: ' + JSON.stringify(list[0]));
 }
 
 function doPost(e) {
