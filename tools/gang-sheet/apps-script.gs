@@ -126,7 +126,10 @@ function fetchLockers_() {
   // Keep only what the search needs: code, name, address, town, where to find it, lat, lng.
   return raw.filter(p => !p.type || p.type === 'locker').map(p => {
     const ad = p.address || {};
-    const street = [ad.street_address, ad.local_area !== ad.city ? ad.local_area : '', ad.city, ad.code].filter(Boolean).join(', ');
+    // street_address often repeats the suburb, town and code already: keep each part once.
+    const seen = {}, street = [ad.street_address, ad.local_area, ad.city, ad.code].join(',').split(',')
+      .map(x => x.trim().replace(/^0+\s+/, '')).filter(x => x && !/^south africa$/i.test(x))
+      .filter(x => { const k = x.toLowerCase().replace(/[^a-z0-9]/g, ''); return seen[k] ? false : (seen[k] = true); }).join(', ');
     return {
       c: String(p.pickup_point_id || ''),
       n: String(p.name || '').trim(),
