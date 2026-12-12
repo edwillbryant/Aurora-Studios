@@ -85,6 +85,11 @@ button{font:inherit}
 .ac li.hd{cursor:default;font-size:.78rem;color:#7a6a58;padding:.25rem .7rem}
 .ac li.hd:hover{background:none}
 .ac li.near{color:var(--wine)}
+#lkList{max-height:min(320px,50vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b59a6e #f3e6cc}
+#lkList::-webkit-scrollbar{width:8px}
+#lkList::-webkit-scrollbar-thumb{background:#b59a6e;border-radius:8px}
+#lkList::-webkit-scrollbar-track{background:#f3e6cc;border-radius:8px}
+#lkList li.hd{position:sticky;top:-4px;background:#fffaf1;z-index:1}
 .lkNearRow{margin:.4rem 0 0}
 .lkPicked{display:flex;gap:.6rem;align-items:flex-start;margin:.35rem 0 0;padding:.6rem .7rem;border:2px solid var(--wine);border-radius:10px;background:#fffaf1}
 .lkPicked .lkIcon{font-size:1.3rem;line-height:1}
@@ -650,7 +655,7 @@ const lockerSearch = (() => {
   });
   inp.addEventListener("keydown", e => {
     const n = rows.length; if (list.hidden || !n) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); on = (on + (e.key === "ArrowDown" ? 1 : n - 1)) % n; draw(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); on = (on + (e.key === "ArrowDown" ? 1 : n - 1)) % n; const top = list.scrollTop; draw(); list.scrollTop = top; const li = list.querySelector("li.on"); if (li) li.scrollIntoView({ block: "nearest" }); }
     else if (e.key === "Enter" && on >= 0) { e.preventDefault(); pick(on); }
     else if (e.key === "Escape") close();
   });
