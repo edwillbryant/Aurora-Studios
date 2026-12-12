@@ -89,7 +89,7 @@ function doGet(e) {
    The builder's locker search. The PUDO API key stays here (Script Properties > PUDO_API_KEY),
    never in the web page: it can also book shipments on the shop's account.
    The list is cached for 6 hours, with a copy in Drive in case PUDO is down. */
-const PUDO_LOCKERS_URL = 'https://api-pudo.co.za/api/v1/lockers-data';
+const PUDO_LOCKERS_URL = 'https://api.portal.thecourierguy.co.za/pickup-points?type=locker';
 function lockers_(refresh) {
   const cache = CacheService.getScriptCache();
   if (!refresh) {
@@ -119,24 +119,23 @@ function lockers_(refresh) {
 function fetchLockers_() {
   const key = String(props_().getProperty('PUDO_API_KEY') || '').trim();
   if (!key) throw new Error('PUDO_API_KEY is not set in Script Properties');
-  // PUDO accepts the key as a Bearer token; older accounts use ?api_key=. Try both.
-  let r = UrlFetchApp.fetch(PUDO_LOCKERS_URL, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200)
-    r = UrlFetchApp.fetch(PUDO_LOCKERS_URL + '?api_key=' + encodeURIComponent(key), { headers: { Accept: 'application/json' }, muteHttpExceptions: true });
+  // PUDO is now run by The Courier Guy: lockers come from its portal API (ShipLogic), key as a Bearer token.
+  const r = UrlFetchApp.fetch(PUDO_LOCKERS_URL, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) throw new Error('PUDO answered ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
-  let raw = JSON.parse(r.getContentText());
-  if (!Array.isArray(raw)) raw = raw.data || raw.lockers || raw.terminals || [];
-  // Keep only what the search needs: code, name, address, town, type, lat, lng.
-  return raw.map(l => {
-    const place = l.place || {}, type = l.type && typeof l.type === 'object' ? l.type.name : l.type;
+  const raw = JSON.parse(r.getContentText()).pickup_points || [];
+  // Keep only what the search needs: code, name, address, town, where to find it, lat, lng.
+  return raw.filter(p => !p.type || p.type === 'locker').map(p => {
+    const ad = p.address || {};
+    const street = [ad.street_address, ad.local_area !== ad.city ? ad.local_area : '', ad.city, ad.code].filter(Boolean).join(', ');
     return {
-      c: String(l.code || l.terminal_id || l.id || ''),
-      n: String(l.name || '').trim(),
-      a: String(l.address || l.detailed_address && l.detailed_address.formatted_address || '').replace(/,?\s*South Africa\s*$/i, '').trim(),
-      t: String(place.town || l.town || '').trim(),
-      k: type && !/^locker$/i.test(type) ? String(type) : '',
-      y: Math.round(Number(l.latitude || l.lat) * 1e5) / 1e5,
-      x: Math.round(Number(l.longitude || l.lng) * 1e5) / 1e5
+      c: String(p.pickup_point_id || ''),
+      n: String(p.name || '').trim(),
+      a: street || String(ad.entered_address || '').replace(/,?\s*South Africa\s*$/i, ''),
+      t: String(ad.city || '').trim(),
+      k: '',
+      d: String(p.description || '').trim().slice(0, 90),
+      y: Math.round(Number(p.lat) * 1e5) / 1e5,
+      x: Math.round(Number(p.lng) * 1e5) / 1e5
     };
   }).filter(l => l.c && l.n && isFinite(l.y) && isFinite(l.x) && l.y !== 0);
 }

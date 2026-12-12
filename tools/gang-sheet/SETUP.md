@@ -59,7 +59,7 @@ Settings (Apps Script: **Project Settings (gear) > Script Properties**):
 
 - `PAY_MODE`: `off` (no checkout; customers WhatsApp for payment details, as before), `eft` (checkout with direct EFT only) or `live` (Payfast and direct EFT)
 - `PF_MERCHANT_ID`, `PF_MERCHANT_KEY`, `PF_PASSPHRASE`: from Payfast **Settings > Developer settings** (set a Salt Passphrase there first)
-- `PUDO_API_KEY`: the key from the PUDO portal (**Settings > API keys**). It powers the "Find a PUDO locker" search in the builder. Keep it here only: it can also book shipments on the account. To check it, run `testPudoLockers` in the editor; the log shows how many lockers came back. The list is kept for 6 hours (and a copy is saved as `pudo-lockers.json` in the orders Drive folder, used if PUDO is down).
+- `PUDO_API_KEY`: the API key from The Courier Guy / PUDO portal (portal.thecourierguy.co.za, **Settings > API keys**). PUDO lockers now come from that portal's API (`pickup-points?type=locker`, about 2,200 lockers). It powers the "Find a PUDO locker" search in the builder. Keep it here only: it can also book shipments on the account. To check it, run `testPudoLockers` in the editor; the log shows how many lockers came back. The list is kept for 6 hours (and a copy is saved as `pudo-lockers.json` in the orders Drive folder, used if PUDO is down).
 
 TEST orders (the `?test=1` link) always get the checkout and pay in the Payfast sandbox, with no real money. Sandbox card or wallet details are shown on the sandbox page.
 

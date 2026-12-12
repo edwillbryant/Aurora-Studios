@@ -341,7 +341,7 @@ footer a{color:var(--cream-text)}
               <label class="acWrap" id="lkSearch">Which PUDO locker? <span class="req">*</span><input id="lkQ" autocomplete="off" placeholder="Type your town, suburb, mall or street" aria-autocomplete="list" aria-controls="lkList" aria-expanded="false">
                 <ul class="ac" id="lkList" role="listbox" hidden></ul></label>
               <p class="lkNearRow" id="lkNearRow" hidden><button type="button" class="btn small ghost" id="lkNear">📍 Show lockers near me</button></p>
-              <div class="lkPicked" id="lkPicked" hidden><span class="lkIcon" aria-hidden="true">📦</span><div><b id="lkName"></b><small id="lkAddr"></small></div><button type="button" class="lkChange" id="lkChange">Change</button></div>
+              <div class="lkPicked" id="lkPicked" hidden><span class="lkIcon" aria-hidden="true">📦</span><div><b id="lkName"></b><small id="lkAddr"></small><small id="lkWhere" class="muted"></small></div><button type="button" class="lkChange" id="lkChange">Change</button></div>
               <small class="muted" id="lkHelp"><a href="https://pudo.co.za/where-to-find-us.php" target="_blank" rel="noopener">See all PUDO lockers on PUDO's map ↗</a></small>
             </div>
             <div id="doorWrap" hidden>
@@ -638,6 +638,7 @@ const lockerSearch = (() => {
     const r = rows[i]; if (!r) return;
     if (r.place) return placeNear(r);
     $("addr").value = label(r.l); close(); inp.value = ""; showPicked();
+    $("lkWhere").textContent = r.l.d ? "Where to find it: " + r.l.d : "";
     $("formErr").hidden = true; $("lkChange").focus();
   }
   inp.addEventListener("input", () => {
@@ -656,7 +657,7 @@ const lockerSearch = (() => {
   list.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); e.preventDefault(); if (li) pick(+li.dataset.i); });
   inp.addEventListener("blur", () => setTimeout(() => { if (!sticky && document.activeElement !== inp) close(); }, 150));
   document.addEventListener("click", e => { if (!list.hidden && !$("lockerWrap").contains(e.target)) close(); });
-  $("lkChange").onclick = () => { $("addr").value = ""; showPicked(); inp.focus(); };
+  $("lkChange").onclick = () => { $("addr").value = ""; $("lkWhere").textContent = ""; showPicked(); inp.focus(); };
   $("lkNear").onclick = () => {
     const b = $("lkNear"), t = b.textContent; b.disabled = true; b.textContent = "Finding your location…";
     navigator.geolocation.getCurrentPosition(p => {
