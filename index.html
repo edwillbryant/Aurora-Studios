@@ -377,6 +377,21 @@ body.cat-mode header.wood,body.cat-mode main>section:not(.cat-page):not(#order){
 .hero-mock img{display:block;width:100%;height:auto;aspect-ratio:1/1}
 .mock-wa{position:absolute;left:35.2%;top:72%;width:37%;height:13%;border-radius:40px;transition:box-shadow .2s,background .2s}
 .mock-wa:hover,.mock-wa:focus-visible{background:rgba(255,255,255,.12);box-shadow:0 0 0 3px rgba(255,255,255,.75),0 0 18px rgba(255,255,255,.5);outline:none}
+/* Festive closure notice board (hides itself after 5 Jan 2027) */
+.notice-wrap{position:relative;z-index:2;margin-top:clamp(-170px,-13vw,-80px);padding:0 16px clamp(1.5rem,4vw,2.5rem)}
+.notice{position:relative;max-width:640px;margin:0 auto;padding:2.4rem clamp(1.2rem,5vw,2.6rem) 2rem;text-align:center;transform:rotate(-.8deg)}
+.notice::before,.notice::after{content:"";position:absolute;top:14px;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e7a3a3,#9b2232 55%,#5e1520);box-shadow:0 3px 4px rgba(0,0,0,.45);z-index:2}
+.notice::before{left:22px}.notice::after{right:22px}
+.notice-kicker{font-family:var(--f-head);letter-spacing:.14em;font-size:.85rem;color:var(--ink-soft);margin:0}
+.notice h2{font-family:var(--f-script);font-weight:400;font-size:clamp(2.3rem,7vw,3.3rem);line-height:1.05;color:#fff8ec;margin:.3rem auto .6rem;
+  display:inline-block;padding:.15em .6em .25em;background:#6f7d55;border-radius:40% 30% 45% 35%/60% 50% 55% 45%;box-shadow:inset 0 0 18px rgba(40,50,25,.45)}
+.notice p{margin:.4rem 0}
+.notice .dates{display:inline-block;margin:.5rem 0 .8rem;padding:.45rem 1.2rem;background:var(--wine);color:#fff3e3;font-family:var(--f-head);font-weight:700;
+  font-size:clamp(1.15rem,3.6vw,1.5rem);letter-spacing:.04em;line-height:1.3;border-radius:6px 14px 8px 12px;transform:rotate(-.6deg);box-shadow:0 3px 8px rgba(0,0,0,.3)}
+.notice .bless{font-family:var(--f-script);font-size:clamp(1.9rem,5.5vw,2.4rem);color:var(--wine);line-height:1.1;margin:.2rem 0}
+.notice hr{border:0;height:1px;width:60%;margin:1rem auto;background:linear-gradient(to right,transparent,var(--ink-soft),transparent)}
+.notice .thanks{font-style:italic;color:var(--ink-soft)}
+@media (max-width:600px){.notice-wrap{margin-top:-70px}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 header.wood{padding-bottom:clamp(140px,15vw,200px)}
 header.wood::after{bottom:0;z-index:0}
@@ -444,6 +459,20 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
 </header>
 
 <main>
+  <div class="notice-wrap" id="festive-closure" data-until="2027-01-06">
+    <div class="notice parch" role="note" aria-labelledby="notice-title">
+      <p class="notice-kicker">Notice board</p>
+      <h2 id="notice-title">Festive Season Closure</h2>
+      <p>We will be closed for the Festive Season from</p>
+      <p class="dates">16 December 2026<br>until 5 January 2027</p>
+      <p>Wishing you and your loved ones a</p>
+      <p class="bless">Blessed Festive Season</p>
+      <p>filled with love, peace, good health and much happiness.</p>
+      <hr>
+      <p class="thanks">Thank you for your continued support throughout the year. &#9825;</p>
+    </div>
+  </div>
+  <script>(function(){var n=document.getElementById("festive-closure");if(n&&new Date()>=new Date(n.dataset.until+"T00:00:00+02:00"))n.remove()})()</script>
   <section class="wood on-wood" id="services">
     <div class="wrap">
       <h2 class="script">What we do</h2>
