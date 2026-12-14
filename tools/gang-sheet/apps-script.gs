@@ -754,8 +754,8 @@ function eftEmail_(row) {
     '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px">' +
     [['Account holder', BANK.holder], ['Bank', BANK.bank], ['Account number', BANK.account], ['Branch code', BANK.branch], ['Reference', row.no]]
       .map(x => '<tr><td style="' + td + '">' + x[0] + '</td><td style="' + tv + '">' + esc_(x[1]) + '</td></tr>').join('') + '</table>' +
-    '<p>Then email your proof of payment to <a href="mailto:' + SHOP_EMAIL + '?subject=' + encodeURIComponent(row.no) + '">' + SHOP_EMAIL + '</a> with <b>' + esc_(row.no) + '</b> as the subject.</p>' +
-    '<p style="background:#fdf0dc;border-left:4px solid #b4532a;padding:8px 12px"><b>Please note:</b> we only start printing once the full amount is in our account.</p>';
+    '<p>Then please send proof of payment to cell 084 988 2977 and email <a href="mailto:' + SHOP_EMAIL + '?subject=' + encodeURIComponent(row.no) + '">' + SHOP_EMAIL + '</a> with <b>' + esc_(row.no) + '</b> as the subject.</p>' +
+    '<p style="background:#fdf0dc;border-left:4px solid #b4532a;padding:8px 12px"><b>Please note:</b> the full amount is due before we print.</p>';
 }
 
 // Payfast's payment notification (ITN), passed on by the Netlify function as the raw form body.

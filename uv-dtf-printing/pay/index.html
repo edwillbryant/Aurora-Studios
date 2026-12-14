@@ -195,7 +195,7 @@ function summary(j, codeErr) {
 function bankTable(j) {
   const rows = [["Account holder", j.bank.holder], ["Bank", j.bank.bank], ["Account number", j.bank.account], ["Branch code", j.bank.branch], ["Reference", j.order], ["Amount", R(j.due)]];
   return `<table class="bank">${rows.map(([a, b]) => `<tr><td>${a}</td><td><b>${esc(b)}</b>${/number|Reference/.test(a) ? `<button type="button" class="copy" data-c="${esc(b)}">Copy</button>` : ""}</td></tr>`).join("")}</table>
-    <p style="margin:0">Email your proof of payment to <a href="mailto:${esc(j.pop)}?subject=${encodeURIComponent(j.order)}">${esc(j.pop)}</a> with <b>${esc(j.order)}</b> as the subject line.</p>`;
+    <p style="margin:0">Please send proof of payment to cell <a href="https://wa.me/27849882977">084 988 2977</a> and email <a href="mailto:${esc(j.pop)}?subject=${encodeURIComponent(j.order)}">${esc(j.pop)}</a>, with <b>${esc(j.order)}</b> as the subject line. The full amount is due before we print.</p>`;
 }
 function wireCopy() {
   left.querySelectorAll(".copy").forEach(b => b.onclick = async () => {
