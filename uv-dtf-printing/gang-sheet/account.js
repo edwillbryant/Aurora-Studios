@@ -101,7 +101,7 @@ function ask(title, text, def, okLabel) {
 function openSignIn(then, create) {
   afterSignIn = then || null;
   show(`<h3>${create ? "Create your free account" : "Sign in"}</h3>
-    <p class="muted">${create ? "Type your email and tap <b>Email me a code</b>. We'll send you a 6-digit code to confirm it. That's all: no form to fill in. Already have an account? Use your password or a code here too." : "Sign in to keep your gang sheets and order them again later."}</p>
+    <p class="muted">${create ? "Type your email and tap <b>Email me a code</b>. We'll send you a 6-digit code to confirm it. That's all: no form to fill in. After that you can set a password if you like. Already have an account? Use your password or a code here too." : "Sign in to keep your gang sheets and order them again later."}</p>
     <form id="siEmail"><label>Your email<input name="email" type="email" autocomplete="email" required value="${esc($("form").email.value || "")}"></label>
     <label>Password <span class="muted" style="font-weight:400">(only if you've set one)</span><input name="pw" type="password" autocomplete="current-password"></label>
     <p class="err" hidden></p>
@@ -138,7 +138,7 @@ function offerAccount(then) {
   show(`<h3>Would you like a free account?</h3>
     <p>With an account we keep your gang sheet for you, so you can:</p>
     <ul><li>open it again and order it again any time</li><li>change it and send it as a new order</li><li>skip typing your details next time</li></ul>
-    <p class="muted" style="font-size:.88rem">It's free: just your email and a 6-digit code we email you. No password needed.</p>
+    <p class="muted" style="font-size:.88rem">It's free: just your email and a 6-digit code we email you, or you can set a password.</p>
     <div class="cfbtns"><button type="button" class="btn ghost" id="oaNo">No thanks, send without an account</button><button type="button" class="btn" id="oaYes">Create my free account</button></div>`);
   $("oaNo").onclick = () => { dlg.close(); then(); };
   $("oaYes").onclick = () => openSignIn(() => { dlg.close(); then(); }, true);
