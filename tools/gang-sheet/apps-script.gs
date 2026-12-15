@@ -196,6 +196,14 @@ function doPost(e) {
     (o.designs || []).forEach((d, i) => {
       originals.createFile(Utilities.newBlob(Utilities.base64Decode(d.b64), d.type || 'image/png', (i + 1) + ' ' + d.name));
     });
+    // A picture of the sheet as the customer saw it before sending (on grey = clear film).
+    let preview = null;
+    if (o.preview) {
+      try {
+        preview = Utilities.newBlob(Utilities.base64Decode(o.preview), 'image/jpeg', no + ' sheet preview (as the customer saw it).jpg');
+        dir.createFile(preview);
+      } catch (err) { console.warn('Preview: ' + err.message); preview = null; }
+    }
     dir.createFile('layout.json', JSON.stringify({ order: no, sheet: size, qty: qty, designs: (o.designs || []).map(d => ({ id: d.id, name: d.name, px: d.px })), layout: o.layout }, null, 2), 'application/json');
 
     orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
@@ -220,8 +228,10 @@ function doPost(e) {
       '<p>' + esc_(c.name) + '<br>WhatsApp: ' + esc_(c.phone) + (c.email ? '<br>Email: ' + esc_(c.email) : '') +
       '<br>Delivery: ' + esc_(where) + (ship ? ' (R' + ship + ')' : '') + '</p>' +
       '<p>Sheet: ' + esc_(size.name) + ' (' + Math.round(size.width_cm * 10) + ' x ' + Math.round(size.height_cm * 10) + ' mm) x ' + qty +
-      '<br>Total: R' + total + (ship ? ' (incl. R' + ship + ' delivery)' : '') + ' &nbsp; Paid in full before printing' + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
+      '<br>Total: R' + total + (ship ? ' (incl. R' + ship + ' delivery)' : '') + ' before any discount code &nbsp; Paid in full before printing' +
+      '<br><small>A discount code is added at the checkout. You get a second email with the amount to pay when the customer chooses EFT.</small>' + '<br>Designs on sheet: ' + (o.layout || []).length + '</p>' +
       (c.notes ? '<p>Notes: ' + esc_(c.notes) + '</p>' : '') +
+      (preview ? '<p><b>The sheet as the customer saw it</b> (grey = clear film):<br><img src="cid:sheet" alt="Sheet preview" style="max-width:360px;width:100%;border:1px solid #999;background:#cfcfcf"></p>' : '') +
       '<p>Customer confirmed: ' + ((c.confirmed || []).length >= 5 ? 'spelling, layout, quality, rights to use the designs, and no returns on custom prints' : esc_((c.confirmed || []).join(', ') || 'nothing')) + '</p>' +
       (o.originals_left_out ? '<p>Some original design files were too big to include; the print file is complete.</p>' : '') +
       '<p><a href="' + dir.getUrl() + '">Open the order folder</a> (print file, original designs and layout)<br>' +
@@ -230,7 +240,9 @@ function doPost(e) {
       (payMode_(o.test) !== 'off' ? '<p>Payment: the customer goes on to the checkout (' + (payMode_(o.test) === 'eft' ? 'direct EFT' : 'Payfast or direct EFT') +
         '). Payfast payments send you a "Paid" email; EFT customers email proof of payment with the order number as subject. ' +
         'Checkout link to send them if needed: ' + payLink_(no, SITE) + '</p>' : '');
-    MailApp.sendEmail({ to: SHOP_EMAIL, subject: String(c.name).trim() + ' - ' + no, htmlBody: html, replyTo: c.email || SHOP_EMAIL });
+    const mail = { to: SHOP_EMAIL, subject: String(c.name).trim() + ' - ' + no, htmlBody: html, replyTo: c.email || SHOP_EMAIL };
+    if (preview) mail.inlineImages = { sheet: preview };
+    MailApp.sendEmail(mail);
 
     // Checkout (Payfast or direct EFT), when switched on: the page goes on to the checkout link.
     let checkout = '';
@@ -739,6 +751,18 @@ function pay_(o) {
           subject: (test ? 'TEST ' : '') + 'Your gang sheet order ' + no + ': bank details',
           htmlBody: brandEmail_(eftEmail_(row)) });
       } catch (err) { console.warn('EFT email: ' + err.message); }
+    }
+    if (first) {
+      // Same subject as the order email, so Gmail shows it in the same conversation.
+      try {
+        MailApp.sendEmail({ to: SHOP_EMAIL, replyTo: validEmail_(normEmail_(row.email)) ? normEmail_(row.email) : SHOP_EMAIL,
+          subject: row.name.trim() + ' - ' + no,
+          htmlBody: '<p><b>' + esc_(no) + ': the customer chose direct EFT.</b></p>' +
+            '<p>Sheet total: R' + row.total.toFixed(2) + (row.ship ? ' (incl. R' + row.ship + ' delivery)' : '') +
+            (row.code ? '<br>Discount code ' + esc_(row.code) + ': -R' + row.disc.toFixed(2) : '<br>No discount code') +
+            '<br><b>To pay: R' + row.due.toFixed(2) + '</b></p>' +
+            '<p>Wait for proof of payment (subject ' + esc_(no) + ') before printing.</p>' });
+      } catch (err) { console.warn('Shop EFT email: ' + err.message); }
     }
     row.method = 'Direct EFT';
   }
