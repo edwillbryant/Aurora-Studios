@@ -916,3 +916,29 @@ function authorizeCheckout() {
   UrlFetchApp.fetch('https://www.payfast.co.za/', { muteHttpExceptions: true });
   console.log('Checkout permission OK');
 }
+
+/* Run once from the editor (pick "setupStatusDropdown" and press Run): turns the Orders
+ * tab's Status column (N) into a dropdown with a colour per status. The website still writes
+ * its own values (New, Waiting for EFT, Paid, TEST ...), and any other text is allowed too. */
+function setupStatusDropdown() {
+  const sh = ss_().getSheetByName('Orders');
+  const list = ['New', 'Waiting for EFT', 'Paid', 'Printing', 'Ready', 'Collected', 'Sent', 'Cancelled',
+    'TEST (ignore)', 'TEST Waiting for EFT', 'TEST Paid'];
+  const rng = sh.getRange(2, OC.status, sh.getMaxRows() - 1, 1);
+  rng.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(true).build());
+  const colour = [   // [match, background, text]
+    ['TEST', '#e0e0e0', '#666666', 'start'], ['CHECK', '#f4c7c3', '#a50e0e', 'start'],
+    ['New', '#fff2cc', null], ['Waiting for EFT', '#fce5cd', null], ['Paid', '#d9ead3', null],
+    ['Printing', '#cfe2f3', null], ['Ready', '#d9d2e9', null], ['Collected', '#b6d7a8', null],
+    ['Sent', '#b6d7a8', null], ['Cancelled', '#f4cccc', '#990000']
+  ];
+  const ours = r => r.getRanges().some(x => x.getColumn() === OC.status && x.getNumColumns() === 1);
+  const keep = sh.getConditionalFormatRules().filter(r => !ours(r));
+  const add = colour.map(([t, bg, fg, how]) => {
+    let b = SpreadsheetApp.newConditionalFormatRule().setRanges([rng]).setBackground(bg);
+    b = how === 'start' ? b.whenTextStartsWith(t) : b.whenTextEqualTo(t);
+    if (fg) b = b.setFontColor(fg);
+    return b.build();
+  });
+  sh.setConditionalFormatRules(keep.concat(add));
+}
