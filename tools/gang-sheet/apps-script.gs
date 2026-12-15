@@ -187,7 +187,7 @@ function doPost(e) {
     if (orders.getRange(1, 15).getValue() === '') orders.getRange(1, 15).setValue('Delivery cost (R)').setFontWeight('bold');
     if (orders.getRange(1, 16).getValue() === '') orders.getRange(1, 16).setValue('Account').setFontWeight('bold');
     const tz = Session.getScriptTimeZone();
-    const no = (o.test ? 'TEST-' : '') + 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-' + String(orders.getLastRow()).padStart(3, '0');
+    const no = nextOrderNo_(orders, (o.test ? 'TEST-' : '') + 'GS-' + Utilities.formatDate(new Date(), tz, 'yyMMdd') + '-');
 
     // Files: Drive / Aurora gang sheet orders / GS-.... Name
     const dir = folder_().createFolder(no + ' ' + String(c.name).slice(0, 40));
@@ -207,8 +207,9 @@ function doPost(e) {
     }
     dir.createFile('layout.json', JSON.stringify({ order: no, sheet: size, qty: qty, designs: (o.designs || []).map(d => ({ id: d.id, name: d.name, px: d.px })), layout: o.layout }, null, 2), 'application/json');
 
-    orders.appendRow([no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
-      (o.layout || []).length, c.notes || '', dir.getUrl(), o.test ? 'TEST (ignore)' : 'New', ship, acct ? acct.email : '']);
+    // Written under the last order (not appendRow: the Printed tick boxes fill every row to the bottom).
+    orders.getRange(lastOrderRow_(orders) + 1, 1, 1, 16).setValues([[no, new Date(), c.name, "'" + c.phone, c.email || '', where, size.name, qty, total, deposit,
+      (o.layout || []).length, c.notes || '', dir.getUrl(), o.test ? 'TEST (ignore)' : 'New', ship, acct ? acct.email : '']]);
 
     // Every sent sheet is finished, so keep it in "My designs" to order again: under the signed-in
     // account, or else under the email typed on the order (the customer sees it when they sign in
@@ -303,6 +304,24 @@ function sha_(t) {
 }
 function normEmail_(e) { return String(e || '').trim().toLowerCase(); }
 function validEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
+// Last Orders row that has an order number. getLastRow() can't be used: the Printed column's
+// tick boxes hold FALSE in every row, so it always returns the bottom of the sheet.
+function lastOrderRow_(sh) {
+  const v = sh.getRange(1, 1, Math.max(1, sh.getLastRow()), 1).getValues();
+  let r = v.length;
+  while (r > 1 && String(v[r - 1][0]).trim() === '') r--;
+  return r;
+}
+// Next free number after the prefix (e.g. GS-261215-), never one that is already in the sheet.
+function nextOrderNo_(sh, prefix) {
+  const last = lastOrderRow_(sh);
+  let n = last;   // as before: the row count, so numbers keep growing
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(v => {
+    const s = String(v[0]);
+    if (s.indexOf(prefix) === 0) n = Math.max(n, (parseInt(s.slice(prefix.length), 10) || 0) + 1);
+  });
+  return prefix + String(n).padStart(3, '0');
+}
 function rowOf_(sh, col, value) {
   const vals = sh.getRange(1, col, Math.max(1, sh.getLastRow()), 1).getValues();
   for (let i = 1; i < vals.length; i++) if (String(vals[i][0]) === String(value)) return i + 1;
@@ -875,7 +894,7 @@ function codeLabel_(code) {
 // Orders (other than this one) that used the code and are paid or waiting for an EFT.
 // TEST orders are counted only against other TEST orders, so testing never uses up a real promotion.
 function codeOrders_(code, exceptNo, test) {
-  const sh = ss_().getSheetByName('Orders'), last = sh.getLastRow();
+  const sh = ss_().getSheetByName('Orders'), last = lastOrderRow_(sh);
   if (last < 2 || sh.getLastColumn() < OC.code) return [];
   const v = sh.getRange(2, 1, last - 1, OC.code).getValues();
   return v.filter(x => String(x[OC.code - 1]).toUpperCase() === code && String(x[OC.no - 1]) !== exceptNo &&
@@ -1090,7 +1109,7 @@ function adminLoad_(me) {
 }
 
 function adminOrders_() {
-  const sh = ss_().getSheetByName('Orders'), last = sh.getLastRow();
+  const sh = ss_().getSheetByName('Orders'), last = lastOrderRow_(sh);
   if (last < 2) return [];
   const from = Math.max(2, last - 499);   // the newest 500 orders
   const width = Math.max(OC_PRINTED, sh.getLastColumn());
