@@ -964,11 +964,14 @@ function alertMsg(t) { $("msg").innerHTML = `<span class="bad"></span>`; $("msg"
 
 /* ---------------- placing ---------------- */
 function naturalSize(im) {
-  // start at the image's real size at the print resolution, then shrink to fit the sheet
+  // Start at the image's real size at the print resolution (a 300 DPI file made for
+  // 280 x 132 mm goes on at 280 x 132 mm). Only shrink it when it doesn't fit the sheet,
+  // and then only as much as needed. With nesting on it may be turned a quarter to fit.
   const dpi = set("print_dpi"), m = set("margin_mm");
   let w = im.pxW / dpi * 25.4, h = im.pxH / dpi * 25.4;
   const maxW = sheetW() - 2 * m, maxH = sheetH() - 2 * m;
-  const k = Math.min(1, maxW / w, maxH / h, 150 / Math.max(w, h)); // no bigger than 15 cm to start
+  const fit = Math.min(maxW / w, maxH / h), fitTurned = nestOn() ? Math.min(maxW / h, maxH / w) : 0;
+  const k = Math.min(1, Math.max(fit, fitTurned));
   w *= k; h *= k;
   if (Math.max(w, h) < 30) { const g = 30 / Math.max(w, h); w *= g; h *= g; } // at least 3 cm to start
   return { w, h };
