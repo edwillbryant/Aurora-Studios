@@ -270,6 +270,7 @@ body{padding-bottom:4.5rem}
 .helpWa{margin-top:1rem;padding:.8rem;border-radius:10px;background:#e6f4ea;text-align:center}
 .helpWa p{margin:0 0 .6rem;font-size:.92rem}
 .helpWa .btn{width:100%}
+.helpShut{background:#fbf3e3;border:1px solid var(--parch-2)}
 .festNote{background:#fde6d6;border-radius:8px;padding:.5rem .7rem;font-size:.88rem;margin:.6rem 0 0}
 </style>
 </head>
@@ -452,8 +453,12 @@ body{padding-bottom:4.5rem}
     <p class="muted" style="margin:.3rem 0 0">Quick answers to the questions we get most. Tap a question to open it.</p>
     <p class="festNote" id="helpFest" hidden>We're closed for the festive season from 16 December to 5 January. You can still build and send your sheet. Orders sent now are printed from 5 January.</p>
     <div class="faq" id="faq"></div>
-    <div class="helpWa"><p>Still stuck? Send us a WhatsApp. Your sheet size and order details are filled in for you, just add your question.</p>
-      <a class="btn green" id="helpWa" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>WhatsApp us on 084 988 2977</a></div>
+    <div class="helpWa" id="helpOpen"><p>Still stuck? Send us a WhatsApp. Your sheet size and order details are filled in for you, just add your question.</p>
+      <a class="btn green" id="helpWa" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>WhatsApp us on 084 988 2977</a>
+      <p class="muted" id="helpHrs" style="margin:.5rem 0 0;font-size:.82rem"></p></div>
+    <div class="helpWa helpShut" id="helpShut" hidden><p><b>WhatsApp help is closed right now.</b> <span id="helpShutHrs"></span></p>
+      <p>Email your question instead and we'll reply when we're back. Your sheet details are filled in for you.</p>
+      <a class="btn" id="helpMail">Email aurorastudios74@gmail.com</a></div>
   </div>
 </dialog>
 <script src="config.js"></script>
@@ -1710,9 +1715,41 @@ function showDone(no, o, blob, savedMsg) {
   $("helpBtn").onclick = () => {
     $("faq").innerHTML = faqs().map(([q, a]) => `<details><summary>${q}</summary><div class="a">${a}</div></details>`).join("");
     $("helpFest").hidden = !(Date.now() < new Date("2027-01-05T00:00:00+02:00").getTime());
-    $("helpWa").href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(waText())}`;
+    const open = officeOpen(), txt = waText();
+    $("helpOpen").hidden = !open; $("helpShut").hidden = open;
+    $("helpHrs").textContent = $("helpShutHrs").textContent = "Office hours: " + hoursText() + " (SA time).";
+    $("helpWa").href = open ? `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(txt)}` : "#";
+    $("helpMail").href = `mailto:aurorastudios74@gmail.com?subject=${encodeURIComponent("Gang sheet question")}&body=${encodeURIComponent(txt)}`;
     dlg.showModal();
   };
+  /* Office hours, always in South African time whatever the customer's clock says. */
+  const OH = AURORA_GANG.OFFICE_HOURS || null;
+  const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  function saNow() {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" })
+      .formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}`, day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday) };
+  }
+  function officeOpen() {
+    if (!OH || !OH.days) return true;
+    try {
+      const n = saNow();
+      if ((OH.closed || []).some(([a, b]) => n.date >= a && n.date <= (b || a))) return false;
+      const h = OH.days[n.day];
+      return !!h && n.time >= h[0] && n.time < h[1];
+    } catch (e) { return true; }
+  }
+  function hoursText() {
+    if (!OH || !OH.days) return "";
+    const t = v => { const [h, m] = v.split(":").map(Number); return (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? " AM" : " PM"); };
+    const runs = []; // group days with the same hours, e.g. Monday to Friday
+    for (let d = 1; d <= 7; d++) {
+      const k = d % 7, h = OH.days[k]; if (!h) continue;
+      const last = runs[runs.length - 1], key = h.join("-");
+      if (last && last.key === key && last.end === (k + 6) % 7) last.end = k; else runs.push({ key, start: k, end: k, h });
+    }
+    return runs.map(r => `${DAY[r.start]}${r.end !== r.start ? " to " + DAY[r.end] : ""}, ${t(r.h[0])} to ${t(r.h[1])}`).join("; ");
+  }
   $("helpClose").onclick = () => dlg.close();
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 })();
