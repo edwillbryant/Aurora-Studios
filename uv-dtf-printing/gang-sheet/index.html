@@ -249,6 +249,29 @@ footer a{color:var(--cream-text)}
 .mode[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
 
 .thumb .del{color:var(--bad);box-shadow:0 0 0 2px var(--bad) inset}
+/* Help button + FAQ panel */
+.helpFab{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:.45rem;
+  font-family:var(--f-head);font-size:1rem;letter-spacing:.03em;border:2px solid #fff8ec;border-radius:999px;padding:.55rem 1rem .55rem .7rem;cursor:pointer;
+  background:var(--wine);color:#fff8ec;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.helpFab:hover{background:var(--wine-deep)}
+.helpFab .q{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:#fff8ec;color:var(--wine);font-weight:700;font-size:1rem}
+body{padding-bottom:4.5rem}
+#helpDlg{border:0;border-radius:14px;padding:0;max-width:min(560px,94vw);width:100%;box-shadow:0 18px 50px rgba(0,0,0,.35);background:#fffaf1;color:inherit}
+#helpDlg::backdrop{background:rgba(40,20,20,.55)}
+#helpDlg .cf{position:relative}
+#helpDlg h3{font-family:var(--f-head);padding-right:2rem}
+.faq{margin:.6rem 0 0}
+.faq details{border:1px solid var(--parch-2);border-radius:10px;background:#fbf3e3;margin-top:.45rem}
+.faq summary{cursor:pointer;padding:.6rem .8rem;font-weight:600;color:var(--wine);list-style-position:inside}
+.faq details[open] summary{border-bottom:1px solid var(--parch-2)}
+.faq .a{padding:.5rem .8rem .7rem;font-size:.92rem}
+.faq .a p{margin:.35rem 0}
+.faq .a ul{padding-left:1.1rem;margin:.35rem 0}
+.helpWa{margin-top:1rem;padding:.8rem;border-radius:10px;background:#e6f4ea;text-align:center}
+.helpWa p{margin:0 0 .6rem;font-size:.92rem}
+.helpWa .btn{width:100%}
+.helpShut{background:#fbf3e3;border:1px solid var(--parch-2)}
+.festNote{background:#fde6d6;border-radius:8px;padding:.5rem .7rem;font-size:.88rem;margin:.6rem 0 0}
 </style>
 </head>
 <body>
@@ -422,6 +445,21 @@ footer a{color:var(--cream-text)}
 </dialog>
 <dialog id="acctDlg" aria-label="Your account">
   <div class="cf"><button type="button" class="x" id="acctClose" aria-label="Close">×</button><div id="acctBody"></div></div>
+</dialog>
+<button type="button" class="helpFab" id="helpBtn" aria-haspopup="dialog"><span class="q" aria-hidden="true">?</span>Need help?</button>
+<dialog id="helpDlg" aria-labelledby="helpTitle">
+  <div class="cf"><button type="button" class="x" id="helpClose" aria-label="Close">×</button>
+    <h3 id="helpTitle">Need help?</h3>
+    <p class="muted" style="margin:.3rem 0 0">Quick answers to the questions we get most. Tap a question to open it.</p>
+    <p class="festNote" id="helpFest" hidden>We're closed for the festive season from 16 December to 5 January. You can still build and send your sheet. Orders sent now are printed from 5 January.</p>
+    <div class="faq" id="faq"></div>
+    <div class="helpWa" id="helpOpen"><p>Still stuck? Send us a WhatsApp. Your sheet size and order details are filled in for you, just add your question.</p>
+      <a class="btn green" id="helpWa" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>WhatsApp us on 084 988 2977</a>
+      <p class="muted" id="helpHrs" style="margin:.5rem 0 0;font-size:.82rem"></p></div>
+    <div class="helpWa helpShut" id="helpShut" hidden><p><b>WhatsApp help is closed right now.</b> <span id="helpShutHrs"></span></p>
+      <p>Email your question instead and we'll reply when we're back. Your sheet details are filled in for you.</p>
+      <a class="btn" id="helpMail">Email aurorastudios74@gmail.com</a></div>
+  </div>
 </dialog>
 <script src="config.js"></script>
 <script>
@@ -1615,5 +1653,106 @@ function showDone(no, o, blob, savedMsg) {
 })();
 </script>
 <script src="account.js"></script>
+<script>
+/* ---------------- Need help? button + FAQ panel ----------------
+   Answers come from the builder's own settings (sizes, border, space, delivery prices),
+   so they stay right when the Sheet changes. The WhatsApp button fills in the order so far. */
+(function () {
+  const dlg = $("helpDlg");
+  const m = () => set("margin_mm"), dpi = () => set("min_dpi");
+  function faqs() {
+    const sizes = CFG.sizes.map(s => `<li><b>${escH(s.name)}</b>: ${cm(s.width_cm * 10)} × ${cm(s.height_cm * 10)} mm, ${rand(s.price)}</li>`).join("");
+    const del = deliveryOpts().map(d => `<li>${escH(d.name)}: ${d.fee ? rand(d.fee) : "free"}</li>`).join("");
+    return [
+      ["My design shows orange or “below 300 DPI”. Will it print blurry?",
+       `<p>Our printer prints at ${dpi()} DPI. Every design on your sheet shows its DPI: <b>green</b> is sharp, <b>orange</b> means the picture is being stretched and may print less sharp.</p>
+        <ul><li>Tap the design and press <b>Make 300 DPI</b>. We'll set it to the biggest size that still prints sharp.</li>
+        <li>Or upload a bigger image. Use the original photo or the Canva download, not a picture saved from WhatsApp, Facebook or a screenshot (those are made smaller).</li>
+        <li>Under step 2, open <b>How do I get a sharp 300 DPI image?</b> to see how many pixels you need for your size.</li></ul>`],
+      ["It says my design is too big for the sheet (shown in red).",
+       `<p>We always print your design at the size you choose, and we never shrink it for you. A design in red is bigger than the sheet's printable area, so it can't be sent like that. You can:</p>
+        <ul><li><b>Choose a bigger sheet</b> at the top (step 1), or</li>
+        <li><b>Make it smaller yourself</b>: tap it and type a smaller width or height, or drag its round corner handle.</li></ul>
+        <p>Remember the ${m()} mm empty border around the edge of every sheet. Nothing is printed there.</p>`],
+      ["How do I change the size of a design, or turn it?",
+       `<p>Tap the design on your sheet. Type the <b>Width</b> and <b>Height</b> in mm (the other side changes with it so it doesn't stretch), or drag the round handle on its corner. Press <b>Rotate</b> to turn it, <b>Copy</b> for another one, or <b>Remove</b> to take it off.</p>
+        <p>Made a mistake? Press <b>Undo</b>.</p>`],
+      ["How much space is left between designs? Can I change it?",
+       `<p><b>Auto arrange</b> and <b>Fill sheet</b> leave the space in the <b>Space between designs</b> box (normally ${set("gap_mm")} mm). Type a bigger number, like 3 or 5 mm, if you'll cut the designs apart with scissors. The sheet rearranges straight away.</p>
+        <p>There's also a ${m()} mm empty border around the edge of the sheet. <b>Turn designs to fit more</b> lets designs turn on their side to fill gaps.</p>`],
+      ["Which sheet sizes are there, and how much are they?",
+       `<ul>${sizes}</ul><p>Use the + and − next to <b>Number of sheets</b> to order more than one of the same sheet.</p>`],
+      ["Why is there a white box around my design?",
+       `<p>Anything that isn't see-through prints, including a white background. Use a <b>PNG with a transparent background</b>. Each image shows <b>Transparent</b> or <b>No transparency</b>.</p>
+        <p>If yours has a plain background, press <b>Remove background</b> under the image and tap the colour to remove. We accept PNG, JPG and WebP up to 25 MB. For PDFs, WhatsApp them to us.</p>`],
+      ["Do I need an account? I forgot my password.",
+       `<p>No, you can order without one. A free account keeps your sheets under <b>My designs</b> so you can change them or order again. Saved designs are kept for 6 months after you last open or order them.</p>
+        <p>To sign in, type your email and tap <b>Email me a code</b>. We email you a 6-digit code (check Spam or Promotions if it's not there in a minute). After that you can set a password if you like.</p>
+        <p><b>Forgot your password?</b> Just tap <b>Email me a code</b> instead, then set a new password in My designs.</p>`],
+      ["How do I pay? Where do I send proof of payment?",
+       `<p>After you send your sheet, you go to the checkout page with our bank details. Pay by EFT and use your <b>order number</b> (it starts with GS-) as the reference.</p>
+        <p>Send proof of payment to WhatsApp <a href="https://wa.me/27849882977">084 988 2977</a> and email <a href="mailto:aurorastudios74@gmail.com">aurorastudios74@gmail.com</a>, with your order number as the subject.</p>
+        <p>The full amount is due before we print. EFTs from other banks can take 1 to 2 working days to clear. Your sheet is ready 3 to 5 working days after payment.</p>`],
+      ["Where do I type a discount code?",
+       `<p>On the checkout page, after you send your sheet. Tap <b>Order summary &amp; discount code</b>, type the code and press <b>Apply</b>. Some sheet sizes get a special added for you automatically, and you'll see it there.</p>`],
+      ["How does delivery or collection work?",
+       `<p>Choose under <b>Your details</b>:</p><ul>${del}</ul>
+        <p>For PUDO, search for your nearest locker by town, suburb or mall, or tap <b>Show lockers near me</b>. Sheets go rolled in a mailing tube, and PUDO usually takes 2 to 4 working days after printing. We'll WhatsApp you when it's ready to collect.</p>`]
+    ];
+  }
+  function waText() {
+    const s = S(), d = $("delivery").value;
+    const low = items.filter(isLow).length, big = items.filter(tooBig).length;
+    let t = `Hi Aurora Studios, I need help with my gang sheet.\nSheet: ${qty} × ${s.name} (${cm(sheetW())} × ${cm(sheetH())} mm)\nDesigns on sheet: ${items.length}`;
+    if (big) t += ` (${big} too big for the sheet)`;
+    if (low) t += ` (${low} below ${dpi()} DPI)`;
+    if (d) t += `\nDelivery: ${d}`;
+    t += `\nTotal so far: ${rand(orderTotal())}`;
+    const ord = document.querySelector("#done .ord");
+    if (ord && ord.textContent) t += `\n${ord.textContent}`;
+    return t + `\n\nMy question: `;
+  }
+  $("helpBtn").onclick = () => {
+    $("faq").innerHTML = faqs().map(([q, a]) => `<details><summary>${q}</summary><div class="a">${a}</div></details>`).join("");
+    $("helpFest").hidden = !(Date.now() < new Date("2027-01-05T00:00:00+02:00").getTime());
+    const open = officeOpen(), txt = waText();
+    $("helpOpen").hidden = !open; $("helpShut").hidden = open;
+    $("helpHrs").textContent = $("helpShutHrs").textContent = "Office hours: " + hoursText() + " (SA time).";
+    $("helpWa").href = open ? `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(txt)}` : "#";
+    $("helpMail").href = `mailto:aurorastudios74@gmail.com?subject=${encodeURIComponent("Gang sheet question")}&body=${encodeURIComponent(txt)}`;
+    dlg.showModal();
+  };
+  /* Office hours, always in South African time whatever the customer's clock says. */
+  const OH = AURORA_GANG.OFFICE_HOURS || null;
+  const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  function saNow() {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" })
+      .formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}`, day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday) };
+  }
+  function officeOpen() {
+    if (!OH || !OH.days) return true;
+    try {
+      const n = saNow();
+      if ((OH.closed || []).some(([a, b]) => n.date >= a && n.date <= (b || a))) return false;
+      const h = OH.days[n.day];
+      return !!h && n.time >= h[0] && n.time < h[1];
+    } catch (e) { return true; }
+  }
+  function hoursText() {
+    if (!OH || !OH.days) return "";
+    const t = v => { const [h, m] = v.split(":").map(Number); return (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? " AM" : " PM"); };
+    const runs = []; // group days with the same hours, e.g. Monday to Friday
+    for (let d = 1; d <= 7; d++) {
+      const k = d % 7, h = OH.days[k]; if (!h) continue;
+      const last = runs[runs.length - 1], key = h.join("-");
+      if (last && last.key === key && last.end === (k + 6) % 7) last.end = k; else runs.push({ key, start: k, end: k, h });
+    }
+    return runs.map(r => `${DAY[r.start]}${r.end !== r.start ? " to " + DAY[r.end] : ""}, ${t(r.h[0])} to ${t(r.h[1])}`).join("; ");
+  }
+  $("helpClose").onclick = () => dlg.close();
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+})();
+</script>
 </body>
 </html>

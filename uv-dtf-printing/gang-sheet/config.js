@@ -13,6 +13,13 @@ AURORA_GANG.TEST_API = "https://script.google.com/macros/s/AKfycbzwz805Q2BimDPS6
 AURORA_GANG.PREVIEW = /--aurorastudiosgifts\.netlify\.app$/.test(location.hostname);
 if (AURORA_GANG.PREVIEW && AURORA_GANG.TEST_API) AURORA_GANG.ORDER_API = AURORA_GANG.TEST_API;
 AURORA_GANG.WHATSAPP = "27849882977";
+// Office hours for the WhatsApp button in the "Need help?" panel (South African time).
+// Days: 0 = Sunday ... 6 = Saturday. Leave a day out to close all day.
+// closed: whole days off, as [first day, last day]. Outside these hours the panel offers email instead.
+AURORA_GANG.OFFICE_HOURS = {
+  days: { 1: ["08:00", "17:00"], 2: ["08:00", "17:00"], 3: ["08:00", "17:00"], 4: ["08:00", "17:00"], 5: ["08:00", "17:00"] },
+  closed: [["2026-12-16", "2027-01-04"]]
+};
 // Discount codes the checkout adds by itself for a sheet size (the code must also be Active in the Discounts tab).
 // The customer can still remove it or type another code. Empty this list when the specials end.
 AURORA_GANG.AUTO_CODES = { "1 metre": "INTRO1M_15", "Half metre": "INTROHALF_10", "A3": "INTROA3A4_5", "A4": "INTROA3A4_5" };
