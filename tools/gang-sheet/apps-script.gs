@@ -917,28 +917,52 @@ function authorizeCheckout() {
   console.log('Checkout permission OK');
 }
 
-/* Run once from the editor (pick "setupStatusDropdown" and press Run): turns the Orders
- * tab's Status column (N) into a dropdown with a colour per status. The website still writes
- * its own values (New, Waiting for EFT, Paid, TEST ...), and any other text is allowed too. */
-function setupStatusDropdown() {
-  const sh = ss_().getSheetByName('Orders');
-  const list = ['New', 'Waiting for EFT', 'Paid', 'Printing', 'Ready', 'Collected', 'Sent', 'Cancelled',
-    'TEST (ignore)', 'TEST Waiting for EFT', 'TEST Paid'];
-  const rng = sh.getRange(2, OC.status, sh.getMaxRows() - 1, 1);
-  rng.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(true).build());
-  const colour = [   // [match, background, text]
+/* Run once from the editor (pick "setupOrderTools" and press Run). On the Orders tab:
+ *  - Status (N) becomes a dropdown with a colour per status (any other text is still allowed,
+ *    and the website keeps writing New / Waiting for EFT / Paid / TEST ...).
+ *  - Paid at (T) gets a calendar: double-click a cell to pick the date.
+ *  - A "Printed" tick box column (W).
+ *  - When Michelle picks "Paid", Paid (R) is filled with the amount to pay (always in full)
+ *    and Paid at with today's date, if they are empty (an installed edit trigger does this). */
+const OC_PRINTED = 23;
+function setupOrderTools() {
+  const sh = ss_().getSheetByName('Orders'), rows = sh.getMaxRows() - 1;
+  payHeaders_(sh);
+  sh.getRange(1, OC_PRINTED).setValue('Printed').setFontWeight('bold');
+  const status = sh.getRange(2, OC.status, rows, 1), paidAt = sh.getRange(2, OC.paidAt, rows, 1), printed = sh.getRange(2, OC_PRINTED, rows, 1);
+  const list = ['New', 'Waiting for EFT', 'Paid', 'Ready', 'Collected', 'Sent', 'Cancelled', 'TEST (ignore)', 'TEST Waiting for EFT', 'TEST Paid'];
+  status.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(true).build());
+  paidAt.setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(true).setHelpText('Double-click to pick the date from the calendar').build());
+  paidAt.setNumberFormat('dd/mm/yyyy');
+  printed.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  const colour = [   // [match, background, text colour, how]
     ['TEST', '#e0e0e0', '#666666', 'start'], ['CHECK', '#f4c7c3', '#a50e0e', 'start'],
-    ['New', '#fff2cc', null], ['Waiting for EFT', '#fce5cd', null], ['Paid', '#d9ead3', null],
-    ['Printing', '#cfe2f3', null], ['Ready', '#d9d2e9', null], ['Collected', '#b6d7a8', null],
-    ['Sent', '#b6d7a8', null], ['Cancelled', '#f4cccc', '#990000']
+    ['New', '#fff2cc'], ['Waiting for EFT', '#fce5cd'], ['Paid', '#d9ead3'], ['Ready', '#d9d2e9'],
+    ['Collected', '#b6d7a8'], ['Sent', '#b6d7a8'], ['Cancelled', '#f4cccc', '#990000']
   ];
-  const ours = r => r.getRanges().some(x => x.getColumn() === OC.status && x.getNumColumns() === 1);
-  const keep = sh.getConditionalFormatRules().filter(r => !ours(r));
-  const add = colour.map(([t, bg, fg, how]) => {
-    let b = SpreadsheetApp.newConditionalFormatRule().setRanges([rng]).setBackground(bg);
+  const mine = r => r.getRanges().some(x => (x.getColumn() === OC.status || x.getColumn() === OC_PRINTED) && x.getNumColumns() === 1);
+  const rules = sh.getConditionalFormatRules().filter(r => !mine(r));
+  colour.forEach(([t, bg, fg, how]) => {
+    let b = SpreadsheetApp.newConditionalFormatRule().setRanges([status]).setBackground(bg);
     b = how === 'start' ? b.whenTextStartsWith(t) : b.whenTextEqualTo(t);
     if (fg) b = b.setFontColor(fg);
-    return b.build();
+    rules.push(b.build());
   });
-  sh.setConditionalFormatRules(keep.concat(add));
+  rules.push(SpreadsheetApp.newConditionalFormatRule().setRanges([printed]).whenFormulaSatisfied('=$W2=TRUE').setBackground('#b6d7a8').build());
+  sh.setConditionalFormatRules(rules);
+  // the edit trigger (once)
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'onOrdersEdit').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('onOrdersEdit').forSpreadsheet(ss_()).onEdit().create();
+}
+function onOrdersEdit(e) {
+  const r = e && e.range;
+  if (!r || r.getSheet().getName() !== 'Orders' || r.getColumn() > OC.status || r.getLastColumn() < OC.status || r.getRow() < 2) return;
+  const sh = r.getSheet();
+  for (let row = r.getRow(); row <= r.getLastRow(); row++) {
+    if (!/Paid$/.test(String(sh.getRange(row, OC.status).getValue()).trim())) continue;
+    const v = sh.getRange(row, 1, 1, OC.disc).getValues()[0];
+    const due = Math.round(((Number(v[OC.total - 1]) || 0) - (Number(v[OC.disc - 1]) || 0)) * 100) / 100;
+    if (v[OC.paid - 1] === '' && due > 0) sh.getRange(row, OC.paid).setValue(due);
+    if (v[OC.paidAt - 1] === '') sh.getRange(row, OC.paidAt).setValue(new Date());
+  }
 }
