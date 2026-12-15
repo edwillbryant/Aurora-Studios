@@ -459,7 +459,7 @@ function drawSizes() {
     b.type = "button"; b.className = "size"; b.setAttribute("aria-pressed", i === sizeIdx);
     b.innerHTML = `<b></b><span class="dim">${cm(s.width_cm*10)} × ${cm(s.height_cm*10)} mm</span><span class="pr">${rand(s.price)}</span>`;
     b.querySelector("b").textContent = s.name;
-    b.onclick = () => { sizeIdx = i; drawSizes(); fitItemsToSheet(); layoutSheet(); };
+    b.onclick = () => { sizeIdx = i; drawSizes(); fitItemsToSheet(); layoutSheet(); showTooBig(); };
     $("sizes").appendChild(b);
   });
   const sel = $("delivery"), keep = sel.value; sel.innerHTML = '<option value="" disabled>Choose collection or delivery…</option>';
@@ -734,23 +734,27 @@ async function addFiles(list) {
   }
   if (errs.length) alertMsg(errs.join(" "));
   layoutSheet();
-  showShrunk();
+  showTooBig(added);
   if (added.length) {
     added.forEach(id => { const d = $("thumbs").querySelector(`[data-img="${id}"]`); d.classList.add("new"); setTimeout(() => d.classList.remove("new"), 1700); });
     showAdded(added.length === 1 ? `✓ ${images[added[0]].name} is uploaded and on your sheet.` : `✓ ${added.length} images are uploaded and on your sheet.`);
     $("thumbs").querySelector(`[data-img="${added[0]}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
   }
 }
-/* A popup when a design had to go on smaller than its real 300 DPI size because it's
-   bigger than the sheet, so the customer knows before they send it. */
-function showShrunk() {
-  const list = shrunkNote; shrunkNote = [];
-  if (!list.length) return;
-  const s = S(), mm = (a, b) => `${cm(a)} × ${cm(b)} mm`;
-  notice(list.length === 1 ? "Your design was made smaller" : "Some designs were made smaller",
-    `<p>${list.length === 1 ? "This design is" : "These designs are"} bigger than your ${escH(s.name)} sheet (${mm(sheetW(), sheetH())}, with a ${set("margin_mm")} mm border), so we made ${list.length === 1 ? "it" : "them"} smaller to fit:</p>
-     <ul>${list.map(d => `<li><b>${escH(d.name)}</b>: ${mm(d.realW, d.realH)} at 300 DPI, now <b>${mm(d.w, d.h)}</b></li>`).join("")}</ul>
-     <p>It will print at the smaller size. If you want it at full size, choose a bigger sheet at the top.</p>`);
+/* A popup when designs are bigger than the sheet (after an upload, a sheet change or
+   Make 300 DPI). We don't shrink them: the customer picks a bigger sheet or resizes. */
+const tooBig = it => it.w > sheetW() - 2 * set("margin_mm") + 0.05 || it.h > sheetH() - 2 * set("margin_mm") + 0.05;
+function showTooBig(onlyImgs) {
+  const list = items.filter(it => tooBig(it) && (!onlyImgs || onlyImgs.includes(it.img)));
+  if (!list.length) return false;
+  const seen = new Set(), s = S(), m = set("margin_mm"), mm = (a, b) => `${cm(a)} × ${cm(b)} mm`;
+  const rows = list.filter(it => !seen.has(it.img) && seen.add(it.img));
+  const bigger = CFG.sizes.filter(z => rows.every(it => { const W = z.width_cm * 10 - 2 * m, H = z.height_cm * 10 - 2 * m; return (it.w <= W + 0.05 && it.h <= H + 0.05) || (it.h <= W + 0.05 && it.w <= H + 0.05); }));
+  notice(rows.length === 1 ? "This design is too big for your sheet" : "Some designs are too big for your sheet",
+    `<p>At 300 DPI ${rows.length === 1 ? "this design is" : "these designs are"} bigger than your ${escH(s.name)} sheet, which fits designs up to <b>${mm(sheetW() - 2 * m, sheetH() - 2 * m)}</b> (inside the ${m} mm border):</p>
+     <ul>${rows.map(it => `<li><b>${escH(images[it.img].name)}</b>: ${mm(it.w, it.h)}</li>`).join("")}</ul>
+     <p>${rows.length === 1 ? "It's" : "They're"} shown in red and can't be sent like this. Please ${bigger.length ? `choose a bigger sheet (${escH(bigger.map(z => z.name).join(" or "))}) at the top, or ` : ""}make ${rows.length === 1 ? "it" : "them"} smaller yourself: tap ${rows.length === 1 ? "it" : "one"} and type a size, or drag ${rows.length === 1 ? "its" : "the"} corner.</p>`);
+  return true;
 }
 function showAdded(t) { $("addedTxt").textContent = t; $("added").hidden = false; }
 function refreshUpload() {
@@ -783,7 +787,7 @@ function drawThumb(id) {
   const mw = im.pxW / set("min_dpi") * 2.54, mh = im.pxH / set("min_dpi") * 2.54;
   d.querySelector(".fl").insertAdjacentHTML("afterend", `<div class="mx">Sharp up to ${cm(mw * 10)} × ${cm(mh * 10)} mm (${set("min_dpi")} DPI)</div>`);
   d.querySelector(".fl").innerHTML = im.opaque ? '<span class="flag warn" title="This image has no transparent background, so the whole rectangle will print">No transparency</span>' : '<span class="flag ok">Transparent</span>';
-  d.querySelector(".add").onclick = () => { addItem(id); shrunkNote = []; layoutSheet(); showAdded(`Another copy of ${im.name} is on your sheet.`); };
+  d.querySelector(".add").onclick = () => { addItem(id); layoutSheet(); showAdded(`Another copy of ${im.name} is on your sheet.`); };
   d.querySelector(".del").onclick = () => deleteDesign(id);
   const rb = d.querySelector(".rb");
   rb.textContent = im.cur > 0 ? "Undo background" : "Remove background";
@@ -987,17 +991,14 @@ function alertMsg(t) { $("msg").innerHTML = `<span class="bad"></span>`; $("msg"
 
 /* ---------------- placing ---------------- */
 function naturalSize(im) {
-  // Start at the image's real size at the print resolution (a 300 DPI file made for
-  // 280 x 132 mm goes on at 280 x 132 mm). Only shrink it when it doesn't fit the sheet,
-  // and then only as much as needed. With nesting on it may be turned a quarter to fit.
-  const dpi = set("print_dpi"), m = set("margin_mm");
+  // Always the image's real size at the print resolution (a 300 DPI file made for
+  // 280 x 132 mm goes on at 280 x 132 mm). We never make it smaller ourselves (Michelle):
+  // if it's bigger than the sheet it shows in red with a popup, and the customer chooses
+  // a bigger sheet or resizes it. With nesting on it may be turned a quarter to fit.
+  const dpi = set("print_dpi");
   let w = im.pxW / dpi * 25.4, h = im.pxH / dpi * 25.4;
-  const maxW = sheetW() - 2 * m, maxH = sheetH() - 2 * m;
-  const fit = Math.min(maxW / w, maxH / h), fitTurned = nestOn() ? Math.min(maxW / h, maxH / w) : 0;
-  const k = Math.min(1, Math.max(fit, fitTurned)), realW = w, realH = h;
-  w *= k; h *= k;
   if (Math.max(w, h) < 30) { const g = 30 / Math.max(w, h); w *= g; h *= g; } // at least 3 cm to start
-  return { w, h, shrunk: k < 0.995, realW, realH };
+  return { w, h };
 }
 function overlaps(a, b, gap = 0) {
   return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
@@ -1026,16 +1027,14 @@ function bestSpot(w, h, others, nest) {
   if (!a || b.y < a.y - 0.01 || (Math.abs(b.y - a.y) <= 0.01 && b.x < a.x - 0.01)) return { ...b, turn: true };
   return { ...a, turn: false };
 }
-let shrunkNote = [];  // designs made smaller to fit the sheet as they were added (shown in a popup)
 function addItem(imgId, from, onlyIfFits) {
   const im = images[imgId];
   const sz = from ? { w: from.w, h: from.h } : naturalSize(im);
   const spot = bestSpot(sz.w, sz.h, items, nestOn());
   if (!spot && onlyIfFits) return false;
-  if (!from && sz.shrunk) shrunkNote.push({ name: im.name, realW: sz.realW, realH: sz.realH, w: sz.w, h: sz.h });
   const it = { id: "t" + nextId++, img: imgId, w: sz.w, h: sz.h, rot: from ? from.rot : 0, x: set("margin_mm"), y: set("margin_mm") };
   if (spot) { if (spot.turn) { [it.w, it.h] = [it.h, it.w]; it.rot = (it.rot + 90) % 360; } it.x = spot.x; it.y = spot.y; }
-  else alertMsg("There's no free space left on this sheet. Choose a bigger sheet, make designs smaller, or overlap will be shown in red.");
+  else if (!tooBig(it)) alertMsg("There's no free space left on this sheet. Choose a bigger sheet, make designs smaller, or overlap will be shown in red.");
   items.push(it); selId = it.id;
   return !!spot;
 }
@@ -1105,11 +1104,14 @@ function fillAll() {
   alertMsg(n ? `✓ Added ${n} more cop${n === 1 ? "y" : "ies"} at the same sizes. Tap Undo to take them off again.` : "There's no room for another copy of any design at its current size.");
 }
 function fitItemsToSheet() {
-  const m = set("margin_mm");
+  // a new sheet size: keep every design its size (we never shrink them), keep them on the sheet.
+  // One that only fits turned on its side is turned.
+  const m2 = 2 * set("margin_mm");
   for (const it of items) {
-    const k = Math.min(1, (sheetW() - 2 * m) / it.w, (sheetH() - 2 * m) / it.h);
-    it.w *= k; it.h *= k; clamp(it);
+    if (tooBig(it) && it.h <= sheetW() - m2 + 0.05 && it.w <= sheetH() - m2 + 0.05) { [it.w, it.h] = [it.h, it.w]; it.rot = (it.rot + 90) % 360; }
+    clamp(it);
   }
+  if (problems().size) autoArrange();
 }
 function clamp(it) {
   // keep every design inside the border (margin_mm) all round
@@ -1118,7 +1120,7 @@ function clamp(it) {
   it.y = Math.min(Math.max(m, it.y), Math.max(m, sheetH() - m - it.h));
 }
 function problems() {
-  const bad = new Set();
+  const bad = new Set(items.filter(tooBig).map(it => it.id));
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++)
     if (overlaps(items[i], items[j], -0.5)) { bad.add(items[i].id); bad.add(items[j].id); }
   return bad;
@@ -1246,7 +1248,9 @@ function update(bad = problems()) {
     showSelDpi(sel);
   }
   const msgs = [];
-  if (bad.size) msgs.push('<span class="bad">Designs shown in red overlap. Move them apart or tap Auto arrange.</span>');
+  const big = items.filter(tooBig).length;
+  if (big) msgs.push(`<span class="bad">${big === 1 ? "One design is" : big + " designs are"} bigger than this sheet (shown in red). Choose a bigger sheet, or tap ${big === 1 ? "it" : "each one"} and make it smaller.</span>`);
+  if (bad.size > big) msgs.push('<span class="bad">Designs shown in red overlap. Move them apart or tap Auto arrange.</span>');
   const low = items.filter(it => isLow(it));
   if (low.length) msgs.push(`<span class="flag warn">Heads up</span> ${low.length === 1 ? "One design is" : low.length + " designs are"} below ${set("min_dpi")} DPI at this size, so ${low.length === 1 ? "it" : "they"} may print less sharp. Make ${low.length === 1 ? "it" : "them"} smaller, or upload a larger image.`);
   $("status").innerHTML = msgs.join("<br>");
@@ -1321,25 +1325,22 @@ function fixAllLow() {
   render(); return n;
 }
 /* "Make 300 DPI" on one design: put it at exactly its 300 DPI size, bigger or smaller,
-   keeping its centre. If that is bigger than the sheet, as big as the sheet allows. */
+   keeping its centre. If that is bigger than the sheet we say so (we don't shrink it). */
 function setTo300(it) {
-  const side = it.rot % 180, wmm = side ? it.h : it.w;
-  const k = itemDpi(it) / set("min_dpi"), m2 = 2 * set("margin_mm");
-  const kk = Math.min(k, (sheetW() - m2) / it.w, (sheetH() - m2) / it.h);
-  if (Math.abs(kk - 1) < 0.002) return { changed: false, limited: kk < k - 0.002 };
+  const k = itemDpi(it) / set("min_dpi");
+  if (Math.abs(k - 1) < 0.002) return false;
   const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-  it.w *= kk; it.h *= kk; it.x = cx - it.w / 2; it.y = cy - it.h / 2; clamp(it);
-  return { changed: true, limited: kk < k - 0.002, from: wmm, to: wmm * kk };
+  it.w *= k; it.h *= k; it.x = cx - it.w / 2; it.y = cy - it.h / 2; clamp(it);
+  return true;
 }
 $("fix300").onclick = () => {
   const it = selItem();
   if (!it) return notice("Make 300 DPI", "<p>Tap a design on your sheet first, then press <b>Make 300 DPI</b>.</p>");
-  const im = images[it.img], r = setTo300(it), mm = `${cm(it.w)} × ${cm(it.h)} mm`;
+  const im = images[it.img], changed = setTo300(it), mm = `${cm(it.w)} × ${cm(it.h)} mm`;
   render();
+  if (tooBig(it)) return showTooBig([it.img]);
   const clash = problems().has(it.id);
-  if (r.limited) notice("Made as big as the sheet allows",
-    `<p><b>${escH(im.name)}</b> is bigger than this sheet at 300 DPI, so it is now <b>${mm}</b>, the biggest that fits. That is sharper than 300 DPI. Choose a bigger sheet if you want it at full size.</p>${clash ? "<p>It now overlaps another design (shown in red). Press <b>Auto arrange</b> or move it.</p>" : ""}`);
-  else if (!r.changed) notice("Already 300 DPI", `<p><b>${escH(im.name)}</b> is already at its 300 DPI size: <b>${mm}</b>.</p>`);
+  if (!changed) notice("Already 300 DPI", `<p><b>${escH(im.name)}</b> is already at its 300 DPI size: <b>${mm}</b>.</p>`);
   else notice("Done: 300 DPI", `<p><b>${escH(im.name)}</b> is now <b>${mm}</b>, its size at exactly 300 DPI.</p>${clash ? "<p>It now overlaps another design (shown in red). Press <b>Auto arrange</b> or move it.</p>" : ""}`);
 };
 $("fillAll").onclick = () => { fillAll(); render(); };
@@ -1480,6 +1481,7 @@ $("form").addEventListener("submit", async e => {
   const fail = t => { err.textContent = t; err.hidden = false; };
   err.hidden = true;
   if (!items.length) return fail("Add at least one design to your sheet first.");
+  if (items.some(tooBig)) { showTooBig(); return fail("A design is bigger than the sheet (shown in red). Choose a bigger sheet or make it smaller first."); }
   if (problems().size) return fail("Some designs overlap (shown in red). Please fix that first, or tap Auto arrange.");
   const low = items.filter(it => isLow(it));
   if (low.length && !sendLowOk) return showLowBox(low.length);
