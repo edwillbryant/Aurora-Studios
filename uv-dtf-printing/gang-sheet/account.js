@@ -257,6 +257,7 @@ async function openDesign(d) {
     // empty the builder
     Object.keys(images).forEach(k => { images[k].gone = true; showThumb(k); });
     $("thumbs").innerHTML = "";
+    $("added").hidden = true;   // the "x is uploaded" note was about the old sheet
     Object.keys(fileOf).forEach(k => delete fileOf[k]);
     const map = {};
     for (const k of ids) {

@@ -775,6 +775,7 @@ function addThumb(id) {
 function deleteDesign(id) {
   const im = images[id]; if (!im) return;
   im.gone = true; items = items.filter(i => i.img !== id);
+  if ($("addedTxt").textContent.includes(im.name)) $("added").hidden = true;
   if (!items.some(i => i.id === selId)) selId = null;
   showThumb(id); render();
 }
