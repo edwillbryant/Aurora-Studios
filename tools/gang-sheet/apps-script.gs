@@ -78,6 +78,7 @@ function config_() {
 
 function doGet(e) {
   const a = e && e.parameter && e.parameter.action;
+  if (a === 'items') return json_(publicItems_());
   if (a === 'lockers') {
     try { return json_({ ok: true, lockers: lockers_(e.parameter.refresh === '1') }); }
     catch (err) { console.warn(err); return json_({ ok: false, error: 'Locker list not available right now.' }); }
@@ -317,6 +318,10 @@ function account_(o) {
   }
   const me = who_(o.token);
   if (!me) return { ok: false, signedOut: true, error: 'Please sign in again.' };
+  if (/^admin_/.test(o.action)) {
+    if (!isAdmin_(me.email)) return { ok: false, notAdmin: true, error: 'This email is not allowed to use the shop dashboard.' };
+    return admin_(o, me);
+  }
   switch (o.action) {
     case 'me': return { ok: true, account: me, designs: listDesigns_(me.email) };
     case 'logout': endSession_(o.token); return { ok: true };
@@ -965,4 +970,301 @@ function onOrdersEdit(e) {
     if (v[OC.paid - 1] === '' && due > 0) sh.getRange(row, OC.paid).setValue(due);
     if (v[OC.paidAt - 1] === '') sh.getRange(row, OC.paidAt).setValue(new Date());
   }
+}
+
+
+/* ======================================================================
+   SHOP DASHBOARD (aurorastudiosvaal.co.za/shop/)
+   Michelle's app. She signs in like a customer (emailed code or password), but only
+   the shop email and any emails in Script Property ADMIN_EMAILS (comma separated)
+   get past isAdmin_. Everything it changes is written to this Sheet:
+     Orders (status, Paid, Printed), Items (the website's gifts), Discounts,
+     Sizes (UV DTF prices), Settings (delivery prices, notice board).
+   Items: photos and short videos go to Drive / "Aurora website items", shared
+   "anyone with the link can view" so the website can show them. The website reads
+   GET ?action=items (cached for 10 minutes, cleared on every change), so a change
+   needs no Netlify deploy.
+   Run "setupItems" once from the editor: it makes the Items tab with the gifts that
+   were on the website on 15 Dec 2026.
+   ====================================================================== */
+const ITEMS_FOLDER = 'Aurora website items';
+const AREAS = ['main', 'sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf'];
+const IC = { id: 1, added: 2, name: 3, price: 4, desc: 5, areas: 6, show: 7, photo: 8, video: 9, alt: 10, badge: 11, photoId: 12, videoId: 13 };
+const ITEM_HEAD = ['ID', 'Added', 'Name', 'Price', 'Description', 'Show on (main, sublimation, laser, vinyl, 3d-printing, uv-dtf)', 'Show (yes/no)', 'Photo', 'Video', 'Photo description (for Google)', 'Label on the photo', 'Photo file (do not edit)', 'Video file (do not edit)'];
+const ITEMS_SEED = [
+  ["Pencil holders", "R130", "3D printed knitted pots and puffer jackets for pens, pencils and craft tools. Available in different colours.", "main,3d-printing", "/img/pencil-holders.jpg", "3D printed pencil holders shaped like knitted pots and puffer jackets, filled with pencils", ""],
+  ["Gnome night light", "R130", "3D printed in your favourite colour, with a battery-operated candle included.", "main,3d-printing", "/img/gnome-night-lights-colours.jpg", "Gnome night lights in pink, white, purple and teal", ""],
+  ["London tumbler", "R220", "Stamps, red phone box and Big Ben, printed all the way round. Flip lid and carry handle.", "main,sublimation", "/img/london-tumbler.jpg", "White tumbler with London design, front and back view", "Available immediately"],
+  ["Custom tumblers", "Ask for a quote", "Names, quotes, Bible verses or your own design. Keeps drinks hot or cold for longer.", "main,sublimation,vinyl", "/img/floral-verse-tumbler.jpg", "Pink floral tumbler printed with Proverbs 31:25: she is clothed in strength and dignity, and she laughs without fear of the future", ""],
+  ["Name ornaments", "From R20", "Laser-cut snowflakes with a name or wording, on a red ribbon. A keepsake for every year.", "main,laser", "/img/name-snowflake-ornaments.jpg", "Wooden snowflake ornaments engraved with the names Paula, Louis and Antonio on a Christmas tree", ""],
+  ["Photo ornaments", "From R30", "Your favourite photo turned into a tree ornament for family, friends or a special occasion.", "main,sublimation", "/img/photo-ornament.jpg", "Round photo ornament showing a couple, on a red ribbon", ""],
+  ["Book lovers' ornaments", "From R50", "A tiny stack of your favourite books, made with your own selection of titles. Each stack is made to order.", "main,laser", "/img/book-stack-ornament.jpg", "Book-stack Christmas ornament of six tiny painted books on a red ribbon", ""],
+  ["Wooden gift boxes", "Priced by size and design", "Cut and engraved boxes for teachers, book lovers and special occasions, ready to fill.", "main,laser", "/img/wooden-gift-box.jpg", "Laser-cut wooden gift box engraved Best Teacher Ever, filled with paper shred", ""],
+  ["Personalised mugs", "From R50", "Fun, one-of-a-kind mugs with a pet, a photo, a name or a joke only they will get.", "main,sublimation", "/img/yorkie-mug.jpg", "White mug printed with a Yorkshire terrier bursting through a wall", ""]
+];
+
+function isAdmin_(email) {
+  email = normEmail_(email);
+  const extra = prop_('ADMIN_EMAILS').split(/[,;\s]+/).map(normEmail_).filter(Boolean);
+  return email === normEmail_(SHOP_EMAIL) || extra.indexOf(email) >= 0;
+}
+
+function setupItems() {
+  const ss = ss_();
+  if (ss.getSheetByName('Items')) { console.log('Items tab already exists'); return; }
+  const now = Date.now();
+  // The first gift is the newest, as on the website: one minute apart.
+  const rows = ITEMS_SEED.map((x, i) => [Utilities.getUuid().slice(0, 8), new Date(now - i * 60000), x[0], x[1], x[2], x[3], 'yes', x[4], '', x[5], x[6], '', '']);
+  tab_(ss, 'Items', [ITEM_HEAD].concat(rows));
+  folderNamed_(ITEMS_FOLDER);
+  console.log(rows.length + ' items added');
+}
+function itemsTab_() {
+  const ss = ss_();
+  return ss.getSheetByName('Items') || tab_(ss, 'Items', [ITEM_HEAD]);
+}
+function folderNamed_(name) {
+  const it = DriveApp.getFoldersByName(name);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(name);
+}
+function readItems_() {
+  const sh = itemsTab_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, ITEM_HEAD.length).getValues().map((v, i) => {
+    const g = k => v[IC[k] - 1];
+    const added = g('added') instanceof Date ? g('added').getTime() : (Date.parse(g('added')) || 0);
+    return { row: i + 2, id: String(g('id')), added, name: String(g('name')).trim(), price: String(g('price')).trim(), desc: String(g('desc')).trim(),
+      areas: String(g('areas')).toLowerCase().split(/[,;|\s]+/).map(a => a === '3d' ? '3d-printing' : a === 'uv' ? 'uv-dtf' : a).filter(a => AREAS.indexOf(a) >= 0),
+      show: !/^n/i.test(String(g('show')).trim()), photo: String(g('photo')).trim(), video: String(g('video')).trim(),
+      alt: String(g('alt')).trim(), badge: String(g('badge')).trim(), photoId: String(g('photoId')), videoId: String(g('videoId')) };
+  }).filter(x => x.name);
+}
+function noticeOf_(settings) {
+  const s = settings || config_().settings;
+  return { on: !/^n/i.test(String(s.notice_on == null ? '' : s.notice_on).trim()), title: String(s.notice_title || ''), text: String(s.notice_text || '') };
+}
+function publicItems_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('items_v1');
+  if (hit) return JSON.parse(hit);
+  const items = readItems_().filter(x => x.show && x.areas.length).sort((a, b) => b.added - a.added)
+    .map(x => ({ id: x.id, name: x.name, price: x.price, desc: x.desc, areas: x.areas, photo: x.photo, video: x.video, alt: x.alt, badge: x.badge, added: x.added }));
+  const out = { ok: true, items, notice: noticeOf_() };
+  try { cache.put('items_v1', JSON.stringify(out), 600); } catch (err) {}
+  return out;
+}
+function clearItemsCache_() { CacheService.getScriptCache().remove('items_v1'); }
+
+/* Every dashboard request: { action: 'admin_...', token, ... } */
+function admin_(o, me) {
+  const lock = /^admin_(load|order_files)$/.test(o.action) ? null : LockService.getScriptLock();
+  if (lock) lock.waitLock(30000);
+  try {
+    switch (o.action) {
+      case 'admin_load': return adminLoad_(me);
+      case 'admin_order_files': return orderFiles_(o.no);
+      case 'admin_order': return { ok: true, order: updateOrder_(o) };
+      case 'admin_item_save': { const r = saveItem_(o); clearItemsCache_(); return r; }
+      case 'admin_item_delete': deleteItem_(o.id); clearItemsCache_(); return { ok: true, items: adminItems_() };
+      case 'admin_disc_save': return saveDiscount_(o);
+      case 'admin_disc_delete': return deleteDiscount_(o.code);
+      case 'admin_prices': savePrices_(o); clearItemsCache_(); return adminLoad_(me);
+      case 'admin_notice': saveSetting_('notice_on', o.on ? 'yes' : 'no', 'Show the notice board on the main page (yes/no). Changed from the shop app.');
+        saveSetting_('notice_title', String(o.title || '').slice(0, 120), 'Notice board heading. Empty = the festive closure notice built into the website.');
+        saveSetting_('notice_text', String(o.text || '').slice(0, 1500), 'Notice board text (new line = new paragraph). Empty = the festive closure notice built into the website.');
+        clearItemsCache_(); return { ok: true, notice: noticeOf_() };
+    }
+    return { ok: false, error: 'Unknown request.' };
+  } finally { if (lock) lock.releaseLock(); }
+}
+
+function adminLoad_(me) {
+  const cfg = config_(), ss = ss_();
+  return { ok: true, me: { email: me.email, name: me.name }, orders: adminOrders_(), items: adminItems_(), discounts: adminDiscounts_(),
+    sizes: ss.getSheetByName('Sizes').getDataRange().getValues().slice(1).filter(r => r[0] !== '').map(r => ({ name: String(r[0]), price: Number(r[3]) || 0, show: !/^no$/i.test(String(r[4]).trim()) })),
+    delivery: String(cfg.settings.delivery_options || '').split('|').map(t => t.trim()).filter(Boolean).map(t => {
+      const m = t.match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/);
+      return m ? { name: m[1].trim(), price: Math.round(parseFloat(m[2].replace(',', '.'))) } : { name: t, price: 0 };
+    }),
+    notice: noticeOf_(cfg.settings), sheetUrl: ss.getUrl(), now: Date.now() };
+}
+
+function adminOrders_() {
+  const sh = ss_().getSheetByName('Orders'), last = sh.getLastRow();
+  if (last < 2) return [];
+  const from = Math.max(2, last - 499);   // the newest 500 orders
+  const width = Math.max(OC_PRINTED, sh.getLastColumn());
+  const vals = sh.getRange(from, 1, last - from + 1, width).getValues();
+  return vals.map(v => {
+    const g = c => v[c - 1];
+    const d = x => x instanceof Date ? x.getTime() : (x ? Date.parse(x) || null : null);
+    const total = Number(g(OC.total)) || 0, disc = Number(g(OC.disc)) || 0;
+    return { no: String(g(OC.no)), date: d(g(2)), name: String(g(OC.name)), phone: String(g(OC.phone)).replace(/^'/, ''), email: String(g(OC.email)),
+      where: String(g(OC.where)), sheet: String(g(OC.sheet)), qty: Number(g(OC.qty)) || 1, total, ship: Number(g(OC.ship)) || 0, disc, code: String(g(OC.code) || ''),
+      due: Math.round((total - disc) * 100) / 100, designs: Number(g(11)) || 0, notes: String(g(12) || ''), folder: String(g(13) || ''),
+      status: String(g(OC.status) || ''), method: String(g(OC.method) || ''), paid: Number(g(OC.paid)) || 0, paidAt: d(g(OC.paidAt)),
+      printed: g(OC_PRINTED) === true, account: String(g(16) || '') };
+  }).filter(x => x.no).reverse();
+}
+
+function folderOf_(url) {
+  const m = String(url || '').match(/[-\w]{25,}/);
+  return m ? DriveApp.getFolderById(m[0]) : null;
+}
+// The sheet picture (as the customer saw it) and links to the print file and folder.
+function orderFiles_(no) {
+  const row = orderRow_(no);
+  if (!row) return { ok: false, error: 'Order not found.' };
+  const dir = folderOf_(row.sh.getRange(row.r, 13).getValue());
+  if (!dir) return { ok: true, files: [] };
+  let pic = '', print = '', files = [];
+  const it = dir.getFiles();
+  while (it.hasNext()) {
+    const f = it.next(), n = f.getName();
+    files.push({ name: n, url: f.getUrl() });
+    if (/ PRINT /.test(n)) print = f.getUrl();
+    if (/sheet preview/i.test(n) && !pic) pic = 'data:image/jpeg;base64,' + Utilities.base64Encode(f.getBlob().getBytes());
+  }
+  if (!pic) {   // older orders: Drive's own small picture of the print file
+    const it2 = dir.getFiles();
+    while (it2.hasNext()) { const f = it2.next(); if (/ PRINT /.test(f.getName())) { try { pic = 'data:image/png;base64,' + Utilities.base64Encode(f.getThumbnail().getBytes()); } catch (e) {} break; } }
+  }
+  return { ok: true, pic, print, folder: dir.getUrl(), files };
+}
+
+// { no, status?, printed?, paid? (true/false) }
+function updateOrder_(o) {
+  const row = orderRow_(o.no);
+  if (!row) throw new Error('Order not found.');
+  const sh = row.sh, test = /^TEST-/.test(row.no);
+  if (o.status != null) {
+    let st = String(o.status).trim().slice(0, 40);
+    if (test && !/^TEST/.test(st)) st = 'TEST ' + st;
+    sh.getRange(row.r, OC.status).setValue(st);
+    if (/Paid$/.test(st)) o.paid = o.paid == null ? true : o.paid;
+  }
+  if (o.paid === true) {
+    if (!row.paid && row.due > 0) sh.getRange(row.r, OC.paid).setValue(row.due);
+    if (sh.getRange(row.r, OC.paidAt).getValue() === '') sh.getRange(row.r, OC.paidAt).setValue(new Date());
+    if (o.status == null && /^(TEST )?(New|Waiting for EFT|TEST \(ignore\))$/.test(row.status)) sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + 'Paid');
+    if (!row.method) sh.getRange(row.r, OC.method).setValue('Direct EFT');
+    if (row.code) try { usedCount_(row.code); } catch (e) {}
+  } else if (o.paid === false) {
+    sh.getRange(row.r, OC.paid).setValue('');
+    sh.getRange(row.r, OC.paidAt).setValue('');
+    if (/Paid$/.test(String(sh.getRange(row.r, OC.status).getValue()))) sh.getRange(row.r, OC.status).setValue((test ? 'TEST ' : '') + 'Waiting for EFT');
+  }
+  if (o.printed != null) sh.getRange(row.r, OC_PRINTED).setValue(!!o.printed);
+  return adminOrders_().find(x => x.no === row.no);
+}
+
+function adminItems_() {
+  return readItems_().sort((a, b) => b.added - a.added).map(x => { delete x.row; return x; });
+}
+function driveUrl_(id, video) {
+  return video ? 'https://drive.google.com/uc?export=download&id=' + id : 'https://lh3.googleusercontent.com/d/' + id + '=w1000';
+}
+function saveMedia_(b64, type, name) {
+  const dir = folderNamed_(ITEMS_FOLDER);
+  const f = dir.createFile(Utilities.newBlob(Utilities.base64Decode(b64), type, name));
+  f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return f.getId();
+}
+function trash_(id) { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { console.warn('trash ' + id + ': ' + e.message); } }
+
+// { item: {id?, name, price, desc, areas[], show, alt, badge}, photo?: {b64,type}, video?: {b64,type}, removeVideo? }
+function saveItem_(o) {
+  const it = o.item || {}, sh = itemsTab_();
+  const name = String(it.name || '').trim().slice(0, 80);
+  if (!name) return { ok: false, error: 'Please give the item a name.' };
+  const areas = (it.areas || []).filter(a => AREAS.indexOf(a) >= 0);
+  if (!areas.length) return { ok: false, error: 'Tick at least one place to show it.' };
+  const list = readItems_();
+  let cur = it.id ? list.find(x => x.id === String(it.id)) : null;
+  if (!cur && !o.photo && !o.video) return { ok: false, error: 'Please add a photo or a short video.' };
+  const safe = name.replace(/[^\w\- ]+/g, '').slice(0, 40);
+  let photo = cur ? cur.photo : '', video = cur ? cur.video : '', photoId = cur ? cur.photoId : '', videoId = cur ? cur.videoId : '';
+  if (o.photo && o.photo.b64) {
+    const id = saveMedia_(o.photo.b64, o.photo.type || 'image/jpeg', safe + ' photo.jpg');
+    trash_(photoId); photoId = id; photo = driveUrl_(id);
+  }
+  if (o.video && o.video.b64) {
+    const ext = /mp4/.test(o.video.type) ? 'mp4' : 'webm';
+    const id = saveMedia_(o.video.b64, o.video.type || 'video/mp4', safe + ' video.' + ext);
+    trash_(videoId); videoId = id; video = driveUrl_(id, true);
+  } else if (o.removeVideo && videoId) { trash_(videoId); videoId = ''; video = ''; }
+  else if (o.removeVideo) video = '';
+  const row = [cur ? cur.id : Utilities.getUuid().slice(0, 8), cur ? new Date(cur.added) : new Date(), name, String(it.price || '').trim().slice(0, 60),
+    String(it.desc || '').trim().slice(0, 400), areas.join(', '), it.show === false ? 'no' : 'yes', photo, video,
+    String(it.alt || '').trim().slice(0, 200) || name, String(it.badge || '').trim().slice(0, 40), photoId, videoId];
+  if (cur) sh.getRange(cur.row, 1, 1, row.length).setValues([row]);
+  else sh.appendRow(row);
+  return { ok: true, id: row[0], items: adminItems_() };
+}
+function deleteItem_(id) {
+  const cur = readItems_().find(x => x.id === String(id));
+  if (!cur) return;
+  trash_(cur.photoId); trash_(cur.videoId);
+  itemsTab_().deleteRow(cur.row);
+}
+
+function adminDiscounts_() {
+  const sh = discountTab_(), vals = sh.getDataRange().getValues();
+  const tz = Session.getScriptTimeZone();
+  const day = x => x instanceof Date ? Utilities.formatDate(x, tz, 'yyyy-MM-dd') : String(x || '');
+  return vals.slice(1).map(v => {
+    const g = k => v[DC[k] - 1];
+    return { code: String(g('code')).trim().toUpperCase(), type: String(g('type')).trim().toLowerCase().charAt(0) === 'd' ? 'delivery' : /%/.test(String(g('type'))) ? '%' : 'R',
+      amount: Number(g('amount')) || 0, min: Number(g('min')) || 0, start: day(g('start')), end: day(g('end')), max: Number(g('max')) || 0,
+      once: /^y/i.test(String(g('once'))), active: /^y/i.test(String(g('active'))), used: Number(g('used')) || 0, note: String(g('note') || ''), sizes: String(g('sizes') || '') };
+  }).filter(x => x.code);
+}
+// { orig?: old code (when editing), d: { code, type, amount, min, start, end, max, once, active, note, sizes } } or { toggle: code, active }
+function saveDiscount_(o) {
+  const sh = discountTab_();
+  if (o.toggle) {
+    const f = findCode_(o.toggle);
+    if (!f) return { ok: false, error: 'Code not found.' };
+    sh.getRange(f.r, DC.active).setValue(o.active ? 'yes' : 'no');
+    return { ok: true, discounts: adminDiscounts_() };
+  }
+  const d = o.d || {}, code = String(d.code || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { ok: false, error: 'Use 3 to 30 letters, numbers, _ or - for the code (no spaces).' };
+  const orig = o.orig ? findCode_(o.orig) : null, clash = findCode_(code);
+  if (clash && (!orig || clash.r !== orig.r)) return { ok: false, error: 'There is already a code ' + code + '.' };
+  const asDate = t => { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : ''; };
+  const vals = {
+    code, type: d.type === 'delivery' ? 'delivery' : d.type === 'R' ? 'R' : '%', amount: Number(d.amount) || 0, min: Number(d.min) || '',
+    start: asDate(d.start), end: asDate(d.end), max: Number(d.max) || '', once: d.once ? 'yes' : 'no', active: d.active === false ? 'no' : 'yes',
+    note: String(d.note || '').slice(0, 200), sizes: String(d.sizes || '').slice(0, 200)
+  };
+  const r = orig ? orig.r : sh.getLastRow() + 1;
+  ['code', 'type', 'amount', 'min', 'start', 'end', 'max', 'once', 'active', 'note', 'sizes'].forEach(k => sh.getRange(r, DC[k]).setValue(vals[k]));
+  if (!orig) sh.getRange(r, DC.used).setValue(0);
+  [DC.start, DC.end].forEach(c => sh.getRange(r, c).setNumberFormat('dd/mm/yyyy'));
+  return { ok: true, discounts: adminDiscounts_() };
+}
+function deleteDiscount_(code) {
+  const f = findCode_(code);
+  if (f) f.sh.deleteRow(f.r);
+  return { ok: true, discounts: adminDiscounts_() };
+}
+
+// { sizes: [{name, price}], delivery: [{name, price}] }
+function savePrices_(o) {
+  const ss = ss_(), sz = ss.getSheetByName('Sizes'), vals = sz.getDataRange().getValues();
+  (o.sizes || []).forEach(s => {
+    const i = vals.findIndex((v, k) => k && String(v[0]) === s.name);
+    const p = Number(s.price);
+    if (i > 0 && p >= 0 && isFinite(p)) sz.getRange(i + 1, 4).setValue(p);
+  });
+  if (o.delivery && o.delivery.length) {
+    const txt = o.delivery.filter(x => String(x.name || '').trim()).map(x => String(x.name).trim().replace(/[|=]/g, '') + (Number(x.price) > 0 ? '=' + Math.round(Number(x.price)) : '')).join('|');
+    if (txt) saveSetting_('delivery_options', txt);
+  }
+}
+function saveSetting_(key, value, help) {
+  const sh = ss_().getSheetByName('Settings'), r = rowOf_(sh, 1, key);
+  if (r) sh.getRange(r, 2).setValue(value);
+  else sh.appendRow([key, value, help || '']);
 }

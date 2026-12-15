@@ -150,7 +150,7 @@ h2.script{font-size:clamp(2.6rem,6vw,3.8rem);text-align:center}
 .products{display:grid;grid-template-columns:repeat(4,1fr);gap:1.6rem;margin-top:2.6rem}
 .prod{padding:1rem 1rem 1.4rem;display:flex;flex-direction:column;gap:.55rem;min-width:0}
 .prod .ph{aspect-ratio:1/1;width:100%;border-radius:4px;overflow:hidden;background:var(--wood-1);position:relative}
-.prod .ph img{width:100%;height:100%;object-fit:cover}
+.prod .ph img,.prod .ph video{width:100%;height:100%;object-fit:cover;display:block}
 .prod h3{font-family:var(--f-script);color:var(--wine);font-size:2rem;line-height:1.05;margin-top:.2rem}
 .prod p{margin:0;font-size:.93rem;color:var(--ink-soft)}
 .price{margin-top:auto;padding-top:.4rem;font-family:var(--f-head);font-size:1.15rem;color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
@@ -513,5 +513,7 @@ document.getElementById('copy').addEventListener('click',function(){
   document.head.appendChild(s);
 })();
 </script>
+<script src="/uv-dtf-printing/gang-sheet/config.js" defer></script>
+<script src="/items.js" defer></script>
 </body>
 </html>
