@@ -63,6 +63,7 @@ $('#lf').addEventListener('submit', async e => {
       : await loginCall({ action: 'login_password', email, password: $('#lp').value });
     token = j.token; try { localStorage.setItem(KEY, token); } catch (e2) {}
     await load(true);
+    if (codeMode && D && !(j.account && j.account.hasPassword)) panel(pwPanel(true));
   } catch (err) { showLogin(err.message); } finally { busy(''); }
 });
 function signOut(msg) {
@@ -243,7 +244,15 @@ function moreView() {
    <label for="nt">Text (a new line starts a new paragraph)</label><textarea id="nt" rows="5" maxlength="1500" placeholder="Empty = the festive closure notice">${esc(n.text)}</textarea>
    <div class="acts"><button class="btn main" data-savenotice>Save notice</button></div></div>
   <div class="card" style="margin-top:14px">${installCard()}</div>
-  <div class="acts" style="margin-top:14px"><a class="btn" href="${esc(D.sheetUrl)}" target="_blank" rel="noopener">Open the Google Sheet</a><a class="btn" href="/" target="_blank" rel="noopener">Open the website</a><button class="btn" data-signout>Sign out</button></div>`;
+  <div class="acts" style="margin-top:14px"><a class="btn" href="${esc(D.sheetUrl)}" target="_blank" rel="noopener">Open the Google Sheet</a><a class="btn" href="/" target="_blank" rel="noopener">Open the website</a><button class="btn" data-setpw>Set or change password</button><button class="btn" data-signout>Sign out</button></div>`;
+}
+function pwPanel(first) {
+  return `<form id="pf"><div class="hd"><h2 style="margin:0">${first ? 'Set a password for next time?' : 'Set or change your password'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <p>${first ? 'Then you can sign in with your email and password, without waiting for a code. ' : ''}You can still sign in with an emailed code at any time.</p>
+  <input type="email" autocomplete="username" value="${esc(D ? D.me.email : '')}" hidden>
+  <label for="pw1">New password (at least 6 characters)</label><input id="pw1" type="password" autocomplete="new-password" minlength="6" required>
+  <label for="pw2">Type it again</label><input id="pw2" type="password" autocomplete="new-password" minlength="6" required>
+  <div class="acts"><button class="btn main">Save password</button>${first ? '<button type="button" class="btn" data-close>Not now</button>' : ''}</div></form>`;
 }
 function render() {
   if (!D) return;
@@ -346,6 +355,7 @@ document.addEventListener('click', async e => {
       D.notice = j.notice; toast('Notice saved. The website shows it within a few minutes.');
     }
     else if ('signout' in ds) signOut();
+    else if ('setpw' in ds) panel(pwPanel(false));
     else if (ds.dev) { dev = ds.dev; render(); }
     else if ('install' in ds) install();
     else if ('hidebanner' in ds) { installed = true; try { localStorage.setItem('aurora_shop_banner', 'hidden'); } catch (e2) {} render(); }
@@ -416,6 +426,12 @@ document.addEventListener('submit', async e => {
       D.items = j.items; close(); icat = 'all'; go('items');
       toast(id ? 'Saved. The website shows it within a few minutes.' : areas.includes('main') ? 'Added. It is now first on the main page.' : 'Added to ' + areas.map(a => AREAS[a]).join(', '));
     } catch (err) { toast(err.message); } finally { pickBusy = false; busy(''); }
+  }
+  if (f.id === 'pf') {
+    if ($('#pw1').value !== $('#pw2').value) { toast('The two passwords are not the same'); return; }
+    try { busy('Saving…'); await api({ action: 'set_password', password: $('#pw1').value }); close(); toast('Password saved. Next time, sign in with your email and password.'); }
+    catch (err) {} finally { busy(''); }
+    return;
   }
   if (f.id === 'df') {
     const i = f.dataset.i === '' ? null : +f.dataset.i;
