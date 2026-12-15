@@ -775,6 +775,7 @@ function addThumb(id) {
 function deleteDesign(id) {
   const im = images[id]; if (!im) return;
   im.gone = true; items = items.filter(i => i.img !== id);
+  if ($("addedTxt").textContent.includes(im.name)) $("added").hidden = true;
   if (!items.some(i => i.id === selId)) selId = null;
   showThumb(id); render();
 }
@@ -1490,6 +1491,11 @@ $("form").addEventListener("submit", async e => {
   if (!$("delivery").value) { $("delivery").focus(); return fail("Please choose collection or delivery."); }
   const ap = addrProblem();
   if (ap) { $(ap[0]).focus(); return fail(ap[1]); }
+  // Not signed in: ask once if they'd like a free account first (it keeps the sheet to reorder).
+  if (!confirmPass && !accountAsked && AURORA_GANG.account && AURORA_GANG.account.offer && !AURORA_GANG.account.signedIn()) {
+    accountAsked = true;
+    return AURORA_GANG.account.offer(() => $("form").requestSubmit());
+  }
   if (!confirmPass) return openConfirm();
   confirmPass = false;
   const confirmed = cfBoxes().filter(b => b.checked).map(b => b.value);
@@ -1544,7 +1550,7 @@ $("form").addEventListener("submit", async e => {
   } finally { if (!btn.dataset.leaving) { btn.disabled = false; btn.textContent = "Send my gang sheet"; } }
 });
 /* confirmation popup before sending */
-let confirmPass = false;
+let confirmPass = false, accountAsked = false;
 const cfBoxes = () => [...$("confirmDlg").querySelectorAll("input[type=checkbox]")];
 function openConfirm() {
   const d = $("confirmDlg"), s = S();

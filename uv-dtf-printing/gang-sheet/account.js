@@ -98,10 +98,10 @@ function ask(title, text, def, okLabel) {
   });
 }
 
-function openSignIn(then) {
+function openSignIn(then, create) {
   afterSignIn = then || null;
-  show(`<h3>Sign in</h3>
-    <p class="muted">Sign in to keep your gang sheets and order them again later.</p>
+  show(`<h3>${create ? "Create your free account" : "Sign in"}</h3>
+    <p class="muted">${create ? "Type your email and tap <b>Email me a code</b>. We'll send you a 6-digit code to confirm it. That's all: no form to fill in. After that you can set a password if you like. Already have an account? Use your password or a code here too." : "Sign in to keep your gang sheets and order them again later."}</p>
     <form id="siEmail"><label>Your email<input name="email" type="email" autocomplete="email" required value="${esc($("form").email.value || "")}"></label>
     <label>Password <span class="muted" style="font-weight:400">(only if you've set one)</span><input name="pw" type="password" autocomplete="current-password"></label>
     <p class="err" hidden></p>
@@ -131,6 +131,17 @@ function openSignIn(then) {
       signedIn(j, false);
     } catch (ex) { bad(ex.message); btn.disabled = false; btn.textContent = "Sign in"; }
   };
+}
+/* Before sending, a guest is asked once if they'd like a free account (Edwill). Either
+   way the order goes on: "then" carries on with sending. */
+function offerAccount(then) {
+  show(`<h3>Would you like a free account?</h3>
+    <p>With an account we keep your gang sheet for you, so you can:</p>
+    <ul><li>open it again and order it again any time</li><li>change it and send it as a new order</li><li>skip typing your details next time</li></ul>
+    <p class="muted" style="font-size:.88rem">It's free: just your email and a 6-digit code we email you, or you can set a password.</p>
+    <div class="cfbtns"><button type="button" class="btn ghost" id="oaNo">No thanks, send without an account</button><button type="button" class="btn" id="oaYes">Create my free account</button></div>`);
+  $("oaNo").onclick = () => { dlg.close(); then(); };
+  $("oaYes").onclick = () => openSignIn(() => { dlg.close(); then(); }, true);
 }
 function signedIn(j, viaCode) {
   remember(j); paint();
@@ -246,6 +257,7 @@ async function openDesign(d) {
     // empty the builder
     Object.keys(images).forEach(k => { images[k].gone = true; showThumb(k); });
     $("thumbs").innerHTML = "";
+    $("added").hidden = true;   // the "x is uploaded" note was about the old sheet
     Object.keys(fileOf).forEach(k => delete fileOf[k]);
     const map = {};
     for (const k of ids) {
@@ -328,6 +340,8 @@ $("saveAsNew").onclick = () => save(true);
 /* ---------------- orders ---------------- */
 // The builder asks for these when sending an order.
 AURORA_GANG.account = {
+  signedIn: () => !!acct,
+  offer: offerAccount,
   extra: () => acct ? { token: acct.token, designId: editing ? editing.id : "", title: editing ? editing.title : "", thumb: thumbnail() } : {},
   sent: (j, o) => {
     try { const c = o.customer; localStorage.setItem(LAST, JSON.stringify({ name: c.name, phone: c.phone, email: c.email, delivery: c.delivery, address: c.address })); } catch (e) {}
