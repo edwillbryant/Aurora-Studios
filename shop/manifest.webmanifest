@@ -1,0 +1,16 @@
+{
+  "name": "Aurora Studios shop",
+  "short_name": "Aurora shop",
+  "description": "Michelle's dashboard for Aurora Studios: orders, website items, discount codes and prices.",
+  "id": "/shop/",
+  "start_url": "/shop/",
+  "scope": "/shop/",
+  "display": "standalone",
+  "background_color": "#f3e6cc",
+  "theme_color": "#5e1520",
+  "icons": [
+    { "src": "/shop/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/shop/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/shop/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

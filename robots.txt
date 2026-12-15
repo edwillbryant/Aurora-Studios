@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /shop/
 
 Sitemap: https://aurorastudiosvaal.co.za/sitemap.xml

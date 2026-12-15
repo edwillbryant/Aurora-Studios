@@ -88,3 +88,12 @@ Codes live in the **Discounts** tab of the Sheet (made by `setup`, or the first 
 The discount comes off before the customer pays (Payfast is charged the lower amount, the EFT details show it).
 The Orders tab shows the code and the rand amount in columns U and V, and "To pay (R)" is updated.
 A code can't bring an order below R5 (Payfast's minimum). TEST orders only count against other TEST orders, so testing never uses up a real promotion ("Times used" shows real orders only).
+
+## Shop app (Michelle's dashboard)
+
+The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle signs in with the shop email (emailed code or her password) and can install it on her phone or computer from the app's **More** screen.
+
+- Only `aurorastudios74@gmail.com` can sign in. To let another email in too, add Script Property `ADMIN_EMAILS` (comma separated).
+- **Items** (the gifts on the website) live in the **Items** tab; photos and videos in Drive folder **Aurora website items** (shared "anyone with the link can view", so the website can show them). The website reads them live (`?action=items`, cached 10 minutes, cleared on every change in the app), so no Netlify deploy is needed. The main page shows the 10 newest items ticked "main"; each service page shows every item ticked for it.
+- First time: run **setupItems** in the editor. It makes the Items tab with the gifts that were on the website on 15 Dec 2026.
+- The notice board: Settings rows `notice_on`, `notice_title`, `notice_text` (set from the app). Empty title and text = the notice built into the page.
