@@ -306,6 +306,12 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .gift-group .products{margin-top:1.4rem}
 .svc-btn{display:inline-flex;align-items:center;gap:.4rem;margin-top:.2rem;padding:.5rem 1.1rem;border-radius:999px;background:var(--parch);color:var(--ink);font-weight:700;text-decoration:none;box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .15s}
 .svc-btn:hover,.svc-btn:focus-visible{transform:translateY(-2px)}
+.groups{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin:1.8rem auto 0;max-width:960px}
+.groups button{font:inherit;font-weight:700;font-size:.95rem;cursor:pointer;padding:.5rem 1.05rem;min-height:44px;border:0;border-radius:999px;background:var(--parch);color:var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .15s}
+.groups button:hover,.groups button:focus-visible{transform:translateY(-2px)}
+.groups button[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
+.groups+.products{margin-top:1.6rem}
+.prod.out{display:none}
 .svc>a.medal-link{display:block;border-radius:50%}
 .svc-xmas{text-align:center;margin-top:2rem}
 .cat-page[hidden]{display:none}

@@ -989,8 +989,42 @@ function onOrdersEdit(e) {
    ====================================================================== */
 const ITEMS_FOLDER = 'Aurora website items';
 const AREAS = ['main', 'sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf'];
-const IC = { id: 1, added: 2, name: 3, price: 4, desc: 5, areas: 6, show: 7, photo: 8, video: 9, alt: 10, badge: 11, photoId: 12, videoId: 13 };
-const ITEM_HEAD = ['ID', 'Added', 'Name', 'Price', 'Description', 'Show on (main, sublimation, laser, vinyl, 3d-printing, uv-dtf)', 'Show (yes/no)', 'Photo', 'Video', 'Photo description (for Google)', 'Label on the photo', 'Photo file (do not edit)', 'Video file (do not edit)'];
+const IC = { id: 1, added: 2, name: 3, price: 4, desc: 5, areas: 6, show: 7, photo: 8, video: 9, alt: 10, badge: 11, photoId: 12, videoId: 13, groups: 14 };
+const ITEM_HEAD = ['ID', 'Added', 'Name', 'Price', 'Description', 'Show on (main, sublimation, laser, vinyl, 3d-printing, uv-dtf)', 'Show (yes/no)', 'Photo', 'Video', 'Photo description (for Google)', 'Label on the photo', 'Photo file (do not edit)', 'Video file (do not edit)', 'Groups (comma separated)'];
+/* Groups: the buttons above the photos on a service page (e.g. Sublimation: Tumblers, Pet products ...).
+   Each service's list is a Settings row "groups_<service>" (names split by |), changed in the shop app
+   under More. An item belongs to one or more groups (Items tab, Groups column). A group with no
+   shown items is left off the website. */
+const GROUP_AREAS = ['sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf'];
+const GROUP_SEED = { sublimation: ['Tumblers', 'Pet products', 'Festive season goodies', "Book lovers' items", 'Key rings', 'Personalised cups', 'Stationery', 'Awards and trophies', 'Puzzles'] };
+function groupsOf_(settings) {
+  const s = settings || config_().settings, out = {};
+  GROUP_AREAS.forEach(a => {
+    const v = s['groups_' + a];
+    out[a] = v == null ? (GROUP_SEED[a] || []).slice() : String(v).split('|').map(t => t.trim()).filter(Boolean);
+  });
+  return out;
+}
+const cleanGroup_ = t => String(t || '').replace(/[|,]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+// { area, groups: [names in order], renames?: {old: new} }  Renaming a group moves its items along.
+function saveGroups_(o) {
+  const area = String(o.area || '');
+  if (GROUP_AREAS.indexOf(area) < 0) return { ok: false, error: 'Unknown service.' };
+  const seen = {}, list = (o.groups || []).map(cleanGroup_).filter(g => g && !seen[g.toLowerCase()] && (seen[g.toLowerCase()] = 1));
+  saveSetting_('groups_' + area, list.join('|'), 'Groups (buttons) on the ' + area + ' page, split by |. Changed from the shop app.');
+  const ren = o.renames || {};
+  const keys = Object.keys(ren).filter(k => cleanGroup_(ren[k]) && cleanGroup_(ren[k]) !== k);
+  if (keys.length) {
+    const sh = itemsTab_();
+    readItems_().forEach(x => {
+      if (x.areas.indexOf(area) < 0) return;
+      let hit = false;
+      const g = x.groups.map(n => { if (ren[n] != null && keys.indexOf(n) >= 0) { hit = true; return cleanGroup_(ren[n]); } return n; });
+      if (hit) sh.getRange(x.row, IC.groups).setValue(g.join(', '));
+    });
+  }
+  return { ok: true, groups: groupsOf_(), items: adminItems_() };
+}
 const ITEMS_SEED = [
   ["Pencil holders", "R130", "3D printed knitted pots and puffer jackets for pens, pencils and craft tools. Available in different colours.", "main,3d-printing", "/img/pencil-holders.jpg", "3D printed pencil holders shaped like knitted pots and puffer jackets, filled with pencils", ""],
   ["Gnome night light", "R130", "3D printed in your favourite colour, with a battery-operated candle included.", "main,3d-printing", "/img/gnome-night-lights-colours.jpg", "Gnome night lights in pink, white, purple and teal", ""],
@@ -1021,7 +1055,9 @@ function setupItems() {
 }
 function itemsTab_() {
   const ss = ss_();
-  return ss.getSheetByName('Items') || tab_(ss, 'Items', [ITEM_HEAD]);
+  const sh = ss.getSheetByName('Items') || tab_(ss, 'Items', [ITEM_HEAD]);
+  if (sh.getRange(1, IC.groups).getValue() === '') sh.getRange(1, IC.groups).setValue(ITEM_HEAD[IC.groups - 1]).setFontWeight('bold');   // tabs made before groups
+  return sh;
 }
 function folderNamed_(name) {
   const it = DriveApp.getFoldersByName(name);
@@ -1036,7 +1072,8 @@ function readItems_() {
     return { row: i + 2, id: String(g('id')), added, name: String(g('name')).trim(), price: String(g('price')).trim(), desc: String(g('desc')).trim(),
       areas: String(g('areas')).toLowerCase().split(/[,;|\s]+/).map(a => a === '3d' ? '3d-printing' : a === 'uv' ? 'uv-dtf' : a).filter(a => AREAS.indexOf(a) >= 0),
       show: !/^n/i.test(String(g('show')).trim()), photo: String(g('photo')).trim(), video: String(g('video')).trim(),
-      alt: String(g('alt')).trim(), badge: String(g('badge')).trim(), photoId: String(g('photoId')), videoId: String(g('videoId')) };
+      alt: String(g('alt')).trim(), badge: String(g('badge')).trim(), photoId: String(g('photoId')), videoId: String(g('videoId')),
+      groups: String(g('groups') || '').split(',').map(cleanGroup_).filter(Boolean) };
   }).filter(x => x.name);
 }
 function noticeOf_(settings) {
@@ -1047,9 +1084,10 @@ function publicItems_() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('items_v1');
   if (hit) return JSON.parse(hit);
+  const settings = config_().settings;
   const items = readItems_().filter(x => x.show && x.areas.length).sort((a, b) => b.added - a.added)
-    .map(x => ({ id: x.id, name: x.name, price: x.price, desc: x.desc, areas: x.areas, photo: x.photo, video: x.video, alt: x.alt, badge: x.badge, added: x.added }));
-  const out = { ok: true, items, notice: noticeOf_() };
+    .map(x => ({ id: x.id, name: x.name, price: x.price, desc: x.desc, areas: x.areas, groups: x.groups, photo: x.photo, video: x.video, alt: x.alt, badge: x.badge, added: x.added }));
+  const out = { ok: true, items, groups: groupsOf_(settings), notice: noticeOf_(settings) };
   try { cache.put('items_v1', JSON.stringify(out), 600); } catch (err) {}
   return out;
 }
@@ -1069,6 +1107,7 @@ function admin_(o, me) {
       case 'admin_disc_save': return saveDiscount_(o);
       case 'admin_disc_delete': return deleteDiscount_(o.code);
       case 'admin_prices': savePrices_(o); clearItemsCache_(); return adminLoad_(me);
+      case 'admin_groups': { const r = saveGroups_(o); clearItemsCache_(); return r; }
       case 'admin_notice': saveSetting_('notice_on', o.on ? 'yes' : 'no', 'Show the notice board on the main page (yes/no). Changed from the shop app.');
         saveSetting_('notice_title', String(o.title || '').slice(0, 120), 'Notice board heading. Empty = the festive closure notice built into the website.');
         saveSetting_('notice_text', String(o.text || '').slice(0, 1500), 'Notice board text (new line = new paragraph). Empty = the festive closure notice built into the website.');
@@ -1086,7 +1125,7 @@ function adminLoad_(me) {
       const m = t.match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/);
       return m ? { name: m[1].trim(), price: Math.round(parseFloat(m[2].replace(',', '.'))) } : { name: t, price: 0 };
     }),
-    notice: noticeOf_(cfg.settings), sheetUrl: ss.getUrl(), now: Date.now() };
+    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), sheetUrl: ss.getUrl(), now: Date.now() };
 }
 
 function adminOrders_() {
@@ -1172,7 +1211,7 @@ function saveMedia_(b64, type, name) {
 }
 function trash_(id) { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { console.warn('trash ' + id + ': ' + e.message); } }
 
-// { item: {id?, name, price, desc, areas[], show, alt, badge}, photo?: {b64,type}, video?: {b64,type}, removeVideo? }
+// { item: {id?, name, price, desc, areas[], groups[], show, alt, badge}, photo?: {b64,type}, video?: {b64,type}, removeVideo? }
 function saveItem_(o) {
   const it = o.item || {}, sh = itemsTab_();
   const name = String(it.name || '').trim().slice(0, 80);
@@ -1196,7 +1235,8 @@ function saveItem_(o) {
   else if (o.removeVideo) video = '';
   const row = [cur ? cur.id : Utilities.getUuid().slice(0, 8), cur ? new Date(cur.added) : new Date(), name, String(it.price || '').trim().slice(0, 60),
     String(it.desc || '').trim().slice(0, 400), areas.join(', '), it.show === false ? 'no' : 'yes', photo, video,
-    String(it.alt || '').trim().slice(0, 200) || name, String(it.badge || '').trim().slice(0, 40), photoId, videoId];
+    String(it.alt || '').trim().slice(0, 200) || name, String(it.badge || '').trim().slice(0, 40), photoId, videoId,
+    (it.groups || []).map(cleanGroup_).filter(Boolean).slice(0, 10).join(', ')];
   if (cur) sh.getRange(cur.row, 1, 1, row.length).setValues([row]);
   else sh.appendRow(row);
   return { ok: true, id: row[0], items: adminItems_() };

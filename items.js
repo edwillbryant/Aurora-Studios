@@ -3,7 +3,9 @@
    "Items" tab of the Google Sheet. This script asks the Apps Script for them
    (?action=items) and fills:
      - the main page "Our latest gifts": the 10 newest items ticked "Main page"
-     - each service page: every item ticked for that service, newest first
+     - each service page: every item ticked for that service, newest first, with a row of
+       group buttons above them (e.g. Tumblers, Pet products) when Michelle has sorted items
+       into groups. A button shows only that group; the page link can open one: #tumblers.
    It also updates the notice board when Michelle has written one in the app.
    The gifts written in the HTML stay as they are if the Sheet can't be reached,
    and are what Google sees first. The last list is kept in this browser, so a
@@ -20,7 +22,7 @@
     var pic = it.video
       ? '<video src="' + esc(it.video) + '"' + (it.photo ? ' poster="' + esc(it.photo) + '"' : '') + ' muted playsinline loop autoplay preload="metadata" aria-label="' + esc(it.alt || it.name) + '"></video>'
       : '<img loading="lazy" decoding="async" src="' + esc(it.photo) + '" alt="' + esc(it.alt || it.name) + '">';
-    return '<article class="prod polaroid"><div class="ph">' + pic + (it.badge ? '<span class="badge">' + esc(it.badge) + '</span>' : '') + '</div>' +
+    return '<article class="prod polaroid" data-groups="' + esc((it.groups || []).join('|')) + '"><div class="ph">' + pic + (it.badge ? '<span class="badge">' + esc(it.badge) + '</span>' : '') + '</div>' +
       '<h3>' + esc(it.name) + '</h3>' + (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') +
       '<div class="card-foot"><div class="price">' + esc(it.price) + '</div><a class="wa-box" href="https://wa.me/' + WA + '?text=' + msg + '" target="_blank" rel="noopener" aria-label="Order ' + esc(it.name) + ' on WhatsApp"><svg><use href="#wa"/></svg>Order</a></div></article>';
   }
@@ -30,6 +32,33 @@
     box.className = box.className.replace(/\bn\d\b/g, '').trim() + (box.closest('.cat-page') ? ' n' + Math.min(list.length, 4) : '');
     // Muted videos only start on some phones once they are on screen.
     [].forEach.call(box.querySelectorAll('video'), function (v) { v.muted = true; var p = v.play && v.play(); if (p && p.catch) p.catch(function () {}); });
+  }
+  function slug(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  // Group buttons above a service page's photos. Only groups with at least one item are shown.
+  function groupBar(sec, box, names, list) {
+    var old = sec.querySelector('.groups'); if (old) old.remove();
+    var used = (names || []).filter(function (g) { return list.some(function (i) { return (i.groups || []).indexOf(g) >= 0; }); });
+    if (!used.length) return;
+    var bar = document.createElement('div'); bar.className = 'groups'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show a group');
+    ['All'].concat(used).forEach(function (g, k) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = g;
+      b.dataset.group = k ? g : ''; b.setAttribute('aria-pressed', k ? 'false' : 'true');
+      bar.appendChild(b);
+    });
+    box.parentNode.insertBefore(bar, box);
+    function pick(g, fromClick) {
+      [].forEach.call(bar.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.group === g)); });
+      var n = 0;
+      [].forEach.call(box.children, function (c) {
+        var inG = !g || (c.dataset.groups || '').split('|').indexOf(g) >= 0;
+        c.classList.toggle('out', !inG); if (inG) n++;
+      });
+      box.className = box.className.replace(/\bn\d\b/g, '').trim() + ' n' + Math.min(n, 4);
+      if (fromClick && history.replaceState) history.replaceState(null, '', g ? '#' + slug(g) : location.pathname + location.search);
+    }
+    bar.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) pick(b.dataset.group, true); });
+    var h = decodeURIComponent(location.hash.slice(1)), want = used.filter(function (g) { return slug(g) === h; })[0];
+    if (want) pick(want);
   }
   function notice(n) {
     var box = document.getElementById('festive-closure');
@@ -60,6 +89,7 @@
         at ? at.parentNode.insertBefore(box, at) : sec.querySelector('.wrap').appendChild(box);
       }
       fill(box, list);
+      groupBar(sec, box, d.groups && d.groups[sec.id], list);
     });
     if (!document.body.dataset.cat) notice(d.notice);
   }
