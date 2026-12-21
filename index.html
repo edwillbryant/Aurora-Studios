@@ -312,6 +312,31 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .groups button[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
 .groups+.products{margin-top:1.6rem}
 .prod.out{display:none}
+/* Gallery slideshow (main page): every item on the website, filled by items.js */
+#gallery{padding-block:2.6rem 2.2rem}
+#gallery[hidden]{display:none}
+#gallery .lede{margin-bottom:0}
+.gal{position:relative;max-width:1100px;margin:1.4rem auto 0}
+.gal-track{display:flex;gap:1.2rem;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:1rem .6rem 1.4rem;scrollbar-width:none;overscroll-behavior-x:contain}
+.gal-track::-webkit-scrollbar{display:none}
+.gal-slide{flex:0 0 clamp(190px,44vw,250px);scroll-snap-align:center;border:0;font:inherit;text-align:center;cursor:pointer;padding:.7rem .7rem 1rem;color:var(--ink);transform:rotate(var(--r,0deg));transition:transform .2s}
+.gal-slide:nth-child(3n+1){--r:-1.5deg}.gal-slide:nth-child(3n+2){--r:1.2deg}.gal-slide:nth-child(3n){--r:-.6deg}
+.gal-slide:hover,.gal-slide:focus-visible{transform:rotate(0) translateY(-4px)}
+.gal-slide .ph{aspect-ratio:1/1;overflow:hidden;background:var(--wood-1)}
+.gal-slide img{width:100%;height:100%;object-fit:cover;display:block}
+.gal-slide b{display:block;font-family:var(--f-script);font-weight:400;color:var(--wine);font-size:1.7rem;line-height:1.05;margin-top:.5rem}
+.gal-slide .vid{position:absolute;right:1.1rem;top:1.1rem;background:rgba(0,0,0,.55);color:#fff;font-size:.75rem;padding:.15rem .45rem;border-radius:3px}
+.gal-nav{display:flex;justify-content:center;align-items:center;gap:.7rem;margin-top:.2rem}
+.gal-nav button{width:46px;height:46px;border-radius:50%;border:0;background:var(--parch);color:var(--wine);font-size:1.3rem;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.gal-nav .gal-play{width:auto;padding:0 1.1rem;border-radius:999px;font-size:.95rem;font-family:var(--f-head)}
+.gal-box{border:0;padding:0;background:transparent;max-width:min(560px,92vw);width:100%;color:var(--ink)}
+.gal-box::backdrop{background:rgba(20,10,5,.75)}
+.gal-box .polaroid{padding:1rem 1rem 1.3rem;display:flex;flex-direction:column;gap:.55rem}
+.gal-box .ph{aspect-ratio:1/1;overflow:hidden;background:var(--wood-1)}
+.gal-box .ph img,.gal-box .ph video{width:100%;height:100%;object-fit:cover;display:block}
+.gal-box h3{font-family:var(--f-script);color:var(--wine);font-size:2.2rem;line-height:1.05}
+.gal-x{position:absolute;right:.5rem;top:.5rem;z-index:5;width:44px;height:44px;border-radius:50%;border:0;background:var(--wine);color:#fff8ec;font-size:1.5rem;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+@media (prefers-reduced-motion:reduce){.gal-track{scroll-behavior:auto}.gal-slide{transition:none}}
 .svc>a.medal-link{display:block;border-radius:50%}
 .svc-xmas{text-align:center;margin-top:2rem}
 .cat-page[hidden]{display:none}
@@ -479,6 +504,15 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
     </div>
   </div>
   <script>(function(){var n=document.getElementById("festive-closure");if(n&&new Date()>=new Date(n.dataset.until+"T00:00:00+02:00"))n.remove()})()</script>
+  <section class="wood on-wood" id="gallery" aria-labelledby="gallery-title" hidden>
+    <div class="wrap">
+      <h2 class="script" id="gallery-title">Our gallery</h2>
+      <p class="lede">A look at everything we make. Tap a photo to see more and order.</p>
+      <div class="gal" aria-roledescription="carousel"><div class="gal-track" tabindex="0" aria-label="All our gifts, one after the other"></div>
+        <div class="gal-nav"><button type="button" class="gal-prev" aria-label="Previous">&lsaquo;</button><button type="button" class="gal-play" aria-pressed="false">Pause</button><button type="button" class="gal-next" aria-label="Next">&rsaquo;</button></div>
+      </div>
+    </div>
+  </section>
   <section class="wood on-wood" id="services">
     <div class="wrap">
       <h2 class="script">What we do</h2>
@@ -517,7 +551,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
     <div class="wrap">
       <h2 class="script">Our latest gifts</h2>
       <p class="lede">Everything here can carry a name, a photo or your own wording. Prices are in Rand and are starting prices: size, wording and extra detail can change the final price. Have something else in mind? We personalise almost anything.</p>
-      <!-- Keep the 10 newest gifts here, newest first. Each also lives on its service page below. -->
+      <!-- Keep the 12 newest gifts here, newest first. Each also lives on its service page below. -->
       <div class="products">
         <article class="prod polaroid">
           <div class="ph"><img loading="lazy" decoding="async" src="/img/pencil-holders.jpg" alt="3D printed pencil holders shaped like knitted pots and puffer jackets, filled with pencils"></div>

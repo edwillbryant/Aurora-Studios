@@ -170,7 +170,7 @@ async function loadFiles(no) {
   } catch (e) { const pic = $('#opic'); if (pic) pic.innerHTML = '<p class="empty">Could not load the sheet picture.</p>'; }
 }
 
-function mainIds() { return new Set(D.items.filter(i => i.show && i.areas.includes('main')).sort((a, b) => b.added - a.added).slice(0, 10).map(i => i.id)); }
+function mainIds() { return new Set(D.items.filter(i => i.show && i.areas.includes('main')).sort((a, b) => b.added - a.added).slice(0, 12).map(i => i.id)); }
 function thumb(i) { return i.video ? `<video src="${esc(media(i.video))}" poster="${esc(media(i.photo))}" muted playsinline loop autoplay preload="metadata"></video><span class="vid">▶ Video</span>` : `<img src="${esc(media(i.photo))}" alt="" loading="lazy">`; }
 function itemsView() {
   const top = mainIds(), inCat = D.items.filter(i => icat === 'all' || i.areas.includes(icat));
@@ -182,7 +182,7 @@ function itemsView() {
   return `<div class="top"><div><h1>Items on the website</h1><p>Choose where each item shows: the main page, one or more category pages, or both. Changes show on the website within a few minutes.</p></div><button class="btn main" data-additem>+ Add an item</button></div>
   <div class="filters"><button data-icat="all" class="${icat === 'all' ? 'on' : ''}">All (${D.items.length})</button>${Object.entries(AREAS).map(([k, v]) => `<button data-icat="${k}" class="${icat === k ? 'on' : ''}">${v} (${D.items.filter(i => i.areas.includes(k)).length})</button>`).join('')}</div>
   ${gs.length ? `<div class="filters sub"><button data-igrp="" class="${!igrp ? 'on' : ''}">All ${esc(AREAS[icat])} (${inCat.length})</button>${gs.map(g => `<button data-igrp="${esc(g)}" class="${igrp === g ? 'on' : ''}">${esc(g)} (${inCat.filter(i => (i.groups || []).includes(g)).length})</button>`).join('')}${unsorted.length ? `<button data-igrp="-" class="${igrp === '-' ? 'on' : ''}">Not in a group (${unsorted.length})</button>` : ''}</div>` : ''}
-  ${ticked > 10 ? `<p class="card" style="padding:10px 14px">${ticked} items are ticked for the main page. Only the 10 newest show there; the rest still show on their category pages.</p>` : ''}
+  ${ticked > 12 ? `<p class="card" style="padding:10px 14px">${ticked} items are ticked for the main page. Only the 12 newest show there; the rest still show on their category pages.</p>` : ''}
   <div class="gifts"><button class="addtile" data-additem><b>+</b>Add an item</button>${list.map(i => `<button class="gift ${i.show ? '' : 'off'}" data-item="${esc(i.id)}">${thumb(i)}<span class="tag">${!i.show ? 'Hidden' : top.has(i.id) ? 'Main page' : i.areas.includes('main') ? 'Main page (full)' : esc(AREAS[i.areas[0]] || '')}</span><div><div>${esc(i.name)}</div><div class="p">${esc(i.price)}</div><div class="m">${i.areas.filter(a => a !== 'main').map(a => AREAS[a]).join(', ')}${(i.groups || []).length ? ' · ' + (i.groups || []).map(esc).join(', ') : ''}</div></div></button>`).join('')}</div>
   ${gs.length ? '' : GAREAS.includes(icat) ? `<p class="note">No groups for ${esc(AREAS[icat])} yet. Add them under More, then tap an item to put it in a group.</p>` : ''}`;
 }
