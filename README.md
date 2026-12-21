@@ -13,7 +13,7 @@ Live site: https://aurorastudiosvaal.co.za (Netlify, deploys automatically from 
 
     python3 tools/build_pages.py
 
-This rebuilds the service pages (`/sublimation-printing/`, `/laser-engraving/`, `/vinyl-decals/`, `/3d-printing/`) and `sitemap.xml`. Commit the rebuilt files with your change. Images live in `img/` (no more inline base64 images, which keeps the page fast).
+This rebuilds the service pages (`/sublimation-printing/`, `/laser-engraving/`, `/vinyl-decals/`, `/3d-printing/`) and `sitemap.xml`. It also turns the questions and answers (`<div class="parch faq">`) and prices in `index.html` into the structured data for search engines and into `llms.txt`, the summary AI tools read. Commit the rebuilt files with your change. Images live in `img/` (no more inline base64 images, which keeps the page fast).
 
 ## UV DTF gang sheet builder
 

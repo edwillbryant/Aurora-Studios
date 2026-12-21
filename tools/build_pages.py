@@ -8,8 +8,12 @@ with its own title, description and structured data, so Google can list each
 service separately. Run it after every change to index.html:
 
     python3 tools/build_pages.py
+
+The questions and answers (<div class="parch faq">) are also written by hand in
+index.html. This script turns them, and the prices on the page, into the
+structured data that search engines and AI tools read, and into llms.txt.
 """
-import re, datetime, pathlib
+import re, datetime, html as htmllib, json, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "https://aurorastudiosvaal.co.za"
@@ -52,8 +56,67 @@ def section(html, sid):
         raise SystemExit("No cat-page section with id %r in index.html" % sid)
     return m
 
+def text(fragment):
+    """Plain text of a piece of HTML; list items become sentences."""
+    t = re.sub(r"</li>\s*<li>", "; ", fragment)
+    t = re.sub(r"</(p|ul|li)>|<(ul|li)>", " ", t)
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", "", t))).strip()
+
+def faqs(html):
+    """[(question, answer HTML)] in a piece of index.html. Dated questions (data-until) are left out."""
+    return [(text(q), a) for q, a in re.findall(r'<details><summary>(.*?)</summary><div class="a">(.*?)</div></details>', html, re.S)]
+
+def faq_ld(html, url):
+    return {"@type": "FAQPage", "@id": url + "#faq", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": text(a)}} for q, a in faqs(html)]}
+
+def offers(html):
+    """The priced examples in a service section: gift cards, and the UV DTF sheet sizes."""
+    found = [(text(n), text(p)) for n, p in re.findall(r'<h3>(.*?)</h3>.*?<div class="price">(.*?)</div>', html, re.S)]
+    found += [(f"UV DTF sheet, {text(n)}", "R" + p) for p, n in re.findall(r'<option value="[^"]*" data-price="(\d+)">(.*?)</option>', html)]
+    out = []
+    for name, price in found:
+        offer = {"@type": "Offer", "itemOffered": {"@type": "Service", "name": name}}
+        m = re.fullmatch(r"(From )?R(\d+)", price)
+        if m and m.group(1):
+            offer["priceSpecification"] = {"@type": "PriceSpecification", "minPrice": int(m.group(2)), "priceCurrency": "ZAR"}
+        elif m:
+            offer.update(price=int(m.group(2)), priceCurrency="ZAR")
+        out.append(offer)
+    return out
+
+def ld(data):
+    return '<script type="application/ld+json">\n' + json.dumps(data, ensure_ascii=False, indent=1).replace("</", "<\\/") + "\n</script>"
+
+def llms_txt(src):
+    """Short plain-text summary of the business for AI tools (https://llmstxt.org)."""
+    main_faq = re.search(r'<section class="wood on-wood" id="faq">.*?</section>', src, re.S).group(0)
+    out = ["# Aurora Studios", "",
+           "> Personalised, handmade gifts and custom printing from Vanderbijlpark, Gauteng, South Africa, run by Michelle Bryant. Delivery anywhere in South Africa.", "",
+           "- Website: " + SITE + "/", "- WhatsApp: 084 988 2977 (+27 84 988 2977)", "- Email: aurorastudios74@gmail.com",
+           "- Turnaround: 3 to 5 working days after payment", "- Payment: in full before work starts",
+           "- Collection: SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria",
+           "- Festive closure: 16 December 2026 until 5 January 2027",
+           "- The gifts and prices on the website are examples and starting prices, not the full range. Custom requests are welcome.", "", "## Services", ""]
+    out += [f"- [{service}]({SITE}/{slug}/): {desc}" for slug, _, desc, service, _ in PAGES.values()]
+    out += [f"- [UV DTF gang sheet builder]({SITE}/uv-dtf-printing/gang-sheet/): upload designs, arrange them on a sheet, see the price and order online."]
+    for head, html in [("General questions", main_faq)] + [(v[3], section(src, k).group(0)) for k, v in PAGES.items()]:
+        out += ["", f"## {head}" + ("" if head == "General questions" else ": questions"), ""]
+        for q, a in faqs(html):
+            out += [f"### {q}", "", text(a), ""]
+        out.pop()
+    return "\n".join(out) + "\n"
+
 def main():
     src = (ROOT / "index.html").read_text(encoding="utf-8")
+    main_faq = re.search(r'<section class="wood on-wood" id="faq">.*?</section>', src, re.S).group(0)
+    data = faq_ld(main_faq, SITE + "/")
+    block = "<!-- seo:faq -->\n" + ld({"@context": "https://schema.org", **data}) + "\n<!-- /seo:faq -->"
+    src, n = re.subn(r"<!-- seo:faq -->.*?<!-- /seo:faq -->", lambda m: block, src, count=1, flags=re.S)
+    assert n == 1, "seo:faq marker missing in index.html"
+    (ROOT / "index.html").write_text(src, encoding="utf-8")
+    (ROOT / "llms.txt").write_text(llms_txt(src), encoding="utf-8")
+    print("wrote llms.txt")
     today = datetime.date.today().isoformat()
     urls = [(SITE + "/", "1.0")]
     for sid, (slug, title, desc, service, h1) in PAGES.items():
@@ -72,32 +135,19 @@ def main():
         ]:
             page, n = re.subn(pat, lambda m, v=val: m.group(1) + esc(v), page, count=1)
             assert n == 1, pat
-        jsonld = f'''<!-- seo:jsonld -->
-<script type="application/ld+json">
-{{
-  "@context": "https://schema.org",
-  "@graph": [
-    {{
-      "@type": "Service",
-      "name": "{service}",
-      "serviceType": "{service}",
-      "description": "{esc(desc)}",
-      "url": "{url}",
-      "provider": {{"@type": "Store", "@id": "{SITE}/#business", "name": "Aurora Studios", "url": "{SITE}/", "telephone": "+27849882977",
-        "address": {{"@type": "PostalAddress", "addressLocality": "Vanderbijlpark", "addressRegion": "Gauteng", "addressCountry": "ZA"}}}},
-      "areaServed": ["Vanderbijlpark", "Vereeniging", "Sasolburg", "Meyerton", "Johannesburg", "Pretoria", "South Africa"]
-    }},
-    {{
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {{"@type": "ListItem", "position": 1, "name": "Aurora Studios", "item": "{SITE}/"}},
-        {{"@type": "ListItem", "position": 2, "name": "{service}", "item": "{url}"}}
-      ]
-    }}
-  ]
-}}
-</script>
-<!-- /seo:jsonld -->'''
+        own_html = section(src, sid).group(0)
+        jsonld = "<!-- seo:jsonld -->\n" + ld({"@context": "https://schema.org", "@graph": [
+            {"@type": "Service", "name": service, "serviceType": service, "description": desc, "url": url,
+             "provider": {"@type": "Store", "@id": f"{SITE}/#business", "name": "Aurora Studios", "url": f"{SITE}/", "telephone": "+27849882977",
+                          "address": {"@type": "PostalAddress", "addressLocality": "Vanderbijlpark", "addressRegion": "Gauteng", "addressCountry": "ZA"}},
+             "areaServed": ["Vanderbijlpark", "Vereeniging", "Sasolburg", "Meyerton", "Johannesburg", "Pretoria", "South Africa"],
+             "hasOfferCatalog": {"@type": "OfferCatalog", "name": f"{service}: examples and prices", "itemListElement": offers(own_html)}},
+            {"@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Aurora Studios", "item": f"{SITE}/"},
+                {"@type": "ListItem", "position": 2, "name": service, "item": url}]},
+            faq_ld(own_html, url),
+        ]}) + "\n<!-- /seo:jsonld -->"
+        page = re.sub(r"<!-- seo:faq -->.*?<!-- /seo:faq -->\n", "", page, count=1, flags=re.S)
         page = re.sub(r"<!-- seo:jsonld -->.*?<!-- /seo:jsonld -->", lambda m: jsonld, page, count=1, flags=re.S)
         # body: keep only this service's section, the order section and the footer
         own = section(src, sid).group(0).replace(" hidden>", ">", 1)
