@@ -270,6 +270,37 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .gift-group .products{margin-top:1.4rem}
 .svc-btn{display:inline-flex;align-items:center;gap:.4rem;margin-top:.2rem;padding:.5rem 1.1rem;border-radius:999px;background:var(--parch);color:var(--ink);font-weight:700;text-decoration:none;box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .15s}
 .svc-btn:hover,.svc-btn:focus-visible{transform:translateY(-2px)}
+.groups{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin:1.8rem auto 0;max-width:960px}
+.groups button{font:inherit;font-weight:700;font-size:.95rem;cursor:pointer;padding:.5rem 1.05rem;min-height:44px;border:0;border-radius:999px;background:var(--parch);color:var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .15s}
+.groups button:hover,.groups button:focus-visible{transform:translateY(-2px)}
+.groups button[aria-pressed="true"]{background:var(--wine);color:#fff8ec}
+.groups+.products{margin-top:1.6rem}
+.prod.out{display:none}
+/* Gallery slideshow (main page): every item on the website, filled by items.js */
+#gallery{padding-block:2.6rem 2.2rem}
+#gallery[hidden]{display:none}
+#gallery .lede{margin-bottom:0}
+.gal{position:relative;max-width:1100px;margin:1.4rem auto 0}
+.gal-track{display:flex;gap:1.2rem;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:1rem .6rem 1.4rem;scrollbar-width:none;overscroll-behavior-x:contain}
+.gal-track::-webkit-scrollbar{display:none}
+.gal-slide{flex:0 0 clamp(190px,44vw,250px);scroll-snap-align:center;border:0;font:inherit;text-align:center;cursor:pointer;padding:.7rem .7rem 1rem;color:var(--ink);transform:rotate(var(--r,0deg));transition:transform .2s}
+.gal-slide:nth-child(3n+1){--r:-1.5deg}.gal-slide:nth-child(3n+2){--r:1.2deg}.gal-slide:nth-child(3n){--r:-.6deg}
+.gal-slide:hover,.gal-slide:focus-visible{transform:rotate(0) translateY(-4px)}
+.gal-slide .ph{aspect-ratio:1/1;overflow:hidden;background:var(--wood-1)}
+.gal-slide img{width:100%;height:100%;object-fit:cover;display:block}
+.gal-slide b{display:block;font-family:var(--f-script);font-weight:400;color:var(--wine);font-size:1.7rem;line-height:1.05;margin-top:.5rem}
+.gal-slide .vid{position:absolute;right:1.1rem;top:1.1rem;background:rgba(0,0,0,.55);color:#fff;font-size:.75rem;padding:.15rem .45rem;border-radius:3px}
+.gal-nav{display:flex;justify-content:center;align-items:center;gap:.7rem;margin-top:.2rem}
+.gal-nav button{width:46px;height:46px;border-radius:50%;border:0;background:var(--parch);color:var(--wine);font-size:1.3rem;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.gal-nav .gal-play{width:auto;padding:0 1.1rem;border-radius:999px;font-size:.95rem;font-family:var(--f-head)}
+.gal-box{border:0;padding:0;background:transparent;max-width:min(560px,92vw);width:100%;color:var(--ink)}
+.gal-box::backdrop{background:rgba(20,10,5,.75)}
+.gal-box .polaroid{padding:1rem 1rem 1.3rem;display:flex;flex-direction:column;gap:.55rem}
+.gal-box .ph{aspect-ratio:1/1;overflow:hidden;background:var(--wood-1)}
+.gal-box .ph img,.gal-box .ph video{width:100%;height:100%;object-fit:cover;display:block}
+.gal-box h3{font-family:var(--f-script);color:var(--wine);font-size:2.2rem;line-height:1.05}
+.gal-x{position:absolute;right:.5rem;top:.5rem;z-index:5;width:44px;height:44px;border-radius:50%;border:0;background:var(--wine);color:#fff8ec;font-size:1.5rem;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+@media (prefers-reduced-motion:reduce){.gal-track{scroll-behavior:auto}.gal-slide{transition:none}}
 .svc>a.medal-link{display:block;border-radius:50%}
 .svc-xmas{text-align:center;margin-top:2rem}
 .cat-page[hidden]{display:none}
@@ -369,6 +400,14 @@ header .wrap{position:relative;z-index:1}
 .svc-btn.soon{background:var(--wine);color:#fff3e3;cursor:default;font-style:italic}
 @media (min-width:901px) and (max-width:1100px){.medal{width:150px;height:150px}}
 @media (max-width:900px){.svc:last-child:nth-child(odd){grid-column:1/-1}}
+/* Google review ask */
+.review{max-width:640px;margin:2.6rem auto 0;text-align:center;padding:1.6rem 1.4rem 1.8rem}
+.review h3{font-family:var(--f-script);font-weight:400;color:var(--wine);font-size:clamp(2rem,5vw,2.5rem);margin:0 0 .2rem;line-height:1.1}
+.review .stars{color:#e0a526;font-size:1.7rem;letter-spacing:.2em;margin:.1rem 0 .5rem}
+.review p{margin:.3rem auto .9rem;max-width:34rem}
+.review .btn{background:var(--wine);box-shadow:0 3px 0 var(--wine-deep),0 8px 18px rgba(0,0,0,.3)}
+.review .btn svg{width:1.2em;height:1.2em}
+footer a.rev{color:inherit;font-weight:600;text-underline-offset:3px}
 footer a.email{color:inherit;font-weight:600;text-underline-offset:3px}
 /* Footer */
 footer{padding-block:3rem;text-align:center}
@@ -465,6 +504,12 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         <div><dt>Custom requests</dt><dd>We can personalise almost anything. Just ask.</dd></div>
       </dl>
       <p style="text-align:center;margin-top:2.4rem"><a class="btn wa-link" href="https://wa.me/27849882977" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>Start your order</a></p>
+      <div class="parch review" id="review">
+        <h3>Loved your order?</h3>
+        <div class="stars" aria-hidden="true">★★★★★</div>
+        <p>Please tell others on Google. A short review helps a small, handmade business like ours more than you know. Thank you!</p>
+        <a class="btn" href="/review" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>Leave a Google review</a>
+      </div>
     </div>
   </section>
 </main>
@@ -474,6 +519,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
     <img class="foot-stamp" src="/img/logo-stamp.png" alt="Aurora Studios logo" loading="lazy" width="140" height="140">
     <p>WhatsApp <span class="number" id="num">084 988 2977</span><button class="copy" id="copy" type="button">Copy</button></p>
     <p>Email <a class="email" href="mailto:aurorastudios74@gmail.com">aurorastudios74@gmail.com</a></p>
+    <p>Bought from us? <a class="rev" href="/review" target="_blank" rel="noopener">Review us on Google ★</a></p>
     <p>Michelle Bryant · SW5, Vanderbijlpark</p>
     <p style="opacity:.75;font-size:.9rem"><a href="/sublimation-printing/" style="color:inherit">Sublimation</a> · <a href="/laser-engraving/" style="color:inherit">Laser engraving</a> · <a href="/vinyl-decals/" style="color:inherit">Vinyl</a> · <a href="/3d-printing/" style="color:inherit">3D printing</a> · <a href="/uv-dtf-printing/" style="color:inherit">UV DTF</a></p>
     <p style="opacity:.75;font-size:.9rem">Personalised gifts for Vanderbijlpark, Vereeniging, Sasolburg, Meyerton, Johannesburg and Pretoria</p>

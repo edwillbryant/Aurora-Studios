@@ -17,7 +17,7 @@ function busy(t) { $('#busy').hidden = !t; if (t) $('#busyt').textContent = t; }
 
 let token = ''; try { token = localStorage.getItem(KEY) || ''; } catch (e) {}
 let D = null;                 // everything from admin_load
-let tab = 'home', filter = 'Open', search = '', icat = 'all', showTest = false, installed = false, dev = '';
+let tab = 'home', filter = 'Open', search = '', icat = 'all', igrp = '', garea = 'sublimation', gdraft = null, showTest = false, installed = false, dev = '';
 let deferredInstall = null;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -77,7 +77,7 @@ async function load(first) {
   if (!token) { showLogin(); return; }
   try {
     if (first) { $('#login').hidden = true; $('#app').hidden = false; }
-    D = await api({ action: 'admin_load' });
+    D = await api({ action: 'admin_load' }); gdraft = null;
     $('#login').hidden = true; $('#app').hidden = false;
     render();
   } catch (e) {
@@ -99,6 +99,8 @@ const needs = {
 };
 const STATUSES = ['New', 'Waiting for EFT', 'Paid', 'Ready', 'Collected', 'Sent', 'Cancelled'];
 const AREAS = { main: 'Main page', sublimation: 'Sublimation', laser: 'Laser', vinyl: 'Vinyl', '3d-printing': '3D printing', 'uv-dtf': 'UV DTF' };
+const GAREAS = ['sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf'];
+const groupsFor = a => (D.groups && D.groups[a]) || [];
 const media = u => u;   // site photos (/img/...) or Drive links
 
 /* ---------------- screens ---------------- */
@@ -157,6 +159,9 @@ function orderPanel(no) {
   <label for="st">Status</label><select id="st" data-no="${esc(o.no)}">${STATUSES.concat(STATUSES.includes(s) ? [] : [s]).map(x => `<option ${x === s ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
   <div class="tick"><span>Paid in full</span><button class="toggle" data-paid="${esc(o.no)}" aria-pressed="${o.paid > 0}" aria-label="Paid in full"></button></div>
   <div class="tick"><span>Printed</span><button class="toggle" data-printed="${esc(o.no)}" aria-pressed="${o.printed}" aria-label="Printed"></button></div>
+  ${/(Collected|Sent)$/.test(s) ? `<div class="card" style="margin-top:14px"><h2 style="margin-top:0">Google review</h2>
+   <p class="${o.reviewSent ? 'done' : 'note'}">${o.reviewSent ? 'Review request emailed on ' + fdl(Date.parse(o.reviewSent)) + '.' : o.email ? 'No review request emailed yet.' : 'No email address on this order.'}</p>
+   <div class="acts"><a class="btn wa" href="${esc(d ? 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(reviewMsg(first)) : 'https://wa.me/?text=' + encodeURIComponent(reviewMsg(first)))}" target="_blank" rel="noopener">Ask on WhatsApp</a>${o.email ? `<button class="btn" data-review="${esc(o.no)}">${o.reviewSent ? 'Email it again' : 'Email review request'}</button>` : ''}</div></div>` : ''}
   <p class="note">Changes are saved straight into the Orders tab of the Sheet.</p>`;
 }
 async function loadFiles(no) {
@@ -168,19 +173,25 @@ async function loadFiles(no) {
   } catch (e) { const pic = $('#opic'); if (pic) pic.innerHTML = '<p class="empty">Could not load the sheet picture.</p>'; }
 }
 
-function mainIds() { return new Set(D.items.filter(i => i.show && i.areas.includes('main')).sort((a, b) => b.added - a.added).slice(0, 10).map(i => i.id)); }
+function mainIds() { return new Set(D.items.filter(i => i.show && i.areas.includes('main')).sort((a, b) => b.added - a.added).slice(0, 12).map(i => i.id)); }
 function thumb(i) { return i.video ? `<video src="${esc(media(i.video))}" poster="${esc(media(i.photo))}" muted playsinline loop autoplay preload="metadata"></video><span class="vid">▶ Video</span>` : `<img src="${esc(media(i.photo))}" alt="" loading="lazy">`; }
 function itemsView() {
-  const top = mainIds(), list = D.items.filter(i => icat === 'all' || i.areas.includes(icat));
+  const top = mainIds(), inCat = D.items.filter(i => icat === 'all' || i.areas.includes(icat));
+  const gs = GAREAS.includes(icat) ? groupsFor(icat) : [];
+  if (igrp && igrp !== '-' && !gs.includes(igrp)) igrp = '';
+  const unsorted = inCat.filter(i => !(i.groups || []).some(g => gs.includes(g)));
+  const list = !gs.length || !igrp ? inCat : igrp === '-' ? unsorted : inCat.filter(i => (i.groups || []).includes(igrp));
   const ticked = D.items.filter(i => i.show && i.areas.includes('main')).length;
   return `<div class="top"><div><h1>Items on the website</h1><p>Choose where each item shows: the main page, one or more category pages, or both. Changes show on the website within a few minutes.</p></div><button class="btn main" data-additem>+ Add an item</button></div>
   <div class="filters"><button data-icat="all" class="${icat === 'all' ? 'on' : ''}">All (${D.items.length})</button>${Object.entries(AREAS).map(([k, v]) => `<button data-icat="${k}" class="${icat === k ? 'on' : ''}">${v} (${D.items.filter(i => i.areas.includes(k)).length})</button>`).join('')}</div>
-  ${ticked > 10 ? `<p class="card" style="padding:10px 14px">${ticked} items are ticked for the main page. Only the 10 newest show there; the rest still show on their category pages.</p>` : ''}
-  <div class="gifts"><button class="addtile" data-additem><b>+</b>Add an item</button>${list.map(i => `<button class="gift ${i.show ? '' : 'off'}" data-item="${esc(i.id)}">${thumb(i)}<span class="tag">${!i.show ? 'Hidden' : top.has(i.id) ? 'Main page' : i.areas.includes('main') ? 'Main page (full)' : esc(AREAS[i.areas[0]] || '')}</span><div><div>${esc(i.name)}</div><div class="p">${esc(i.price)}</div><div class="m">${i.areas.filter(a => a !== 'main').map(a => AREAS[a]).join(', ')}</div></div></button>`).join('')}</div>`;
+  ${gs.length ? `<div class="filters sub"><button data-igrp="" class="${!igrp ? 'on' : ''}">All ${esc(AREAS[icat])} (${inCat.length})</button>${gs.map(g => `<button data-igrp="${esc(g)}" class="${igrp === g ? 'on' : ''}">${esc(g)} (${inCat.filter(i => (i.groups || []).includes(g)).length})</button>`).join('')}${unsorted.length ? `<button data-igrp="-" class="${igrp === '-' ? 'on' : ''}">Not in a group (${unsorted.length})</button>` : ''}</div>` : ''}
+  ${ticked > 12 ? `<p class="card" style="padding:10px 14px">${ticked} items are ticked for the main page. Only the 12 newest show there; the rest still show on their category pages.</p>` : ''}
+  <div class="gifts"><button class="addtile" data-additem><b>+</b>Add an item</button>${list.map(i => `<button class="gift ${i.show ? '' : 'off'}" data-item="${esc(i.id)}">${thumb(i)}<span class="tag">${!i.show ? 'Hidden' : top.has(i.id) ? 'Main page' : i.areas.includes('main') ? 'Main page (full)' : esc(AREAS[i.areas[0]] || '')}</span><div><div>${esc(i.name)}</div><div class="p">${esc(i.price)}</div><div class="m">${i.areas.filter(a => a !== 'main').map(a => AREAS[a]).join(', ')}${(i.groups || []).length ? ' · ' + (i.groups || []).map(esc).join(', ') : ''}</div></div></button>`).join('')}</div>
+  ${gs.length ? '' : GAREAS.includes(icat) ? `<p class="note">No groups for ${esc(AREAS[icat])} yet. Add them under More, then tap an item to put it in a group.</p>` : ''}`;
 }
 let pick = null;   // { kind: 'image'|'video', file, url }
 function itemPanel(id) {
-  const i = D.items.find(x => x.id === id) || { id: '', name: '', price: '', areas: ['main'], desc: '', show: true, badge: '' };
+  const i = D.items.find(x => x.id === id) || { id: '', name: '', price: '', areas: GAREAS.includes(icat) ? ['main', icat] : ['main'], groups: igrp && igrp !== '-' ? [igrp] : [], desc: '', show: true, badge: '' };
   pick = null;
   return `<form id="gf" data-id="${esc(i.id)}"><div class="hd"><h2 style="margin:0">${i.id ? 'Edit item' : 'Add an item'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
   <label class="photo" for="gp" id="gpv">${i.video ? `<video src="${esc(media(i.video))}" poster="${esc(media(i.photo))}" muted playsinline loop autoplay></video>` : i.photo ? `<img src="${esc(media(i.photo))}" alt="">` : 'Tap to take or choose a photo or a short video'}</label><input type="file" id="gp" accept="image/*,video/*" hidden>
@@ -189,11 +200,18 @@ function itemPanel(id) {
   <label for="gn">Name</label><input id="gn" type="text" value="${esc(i.name)}" placeholder="e.g. Engraved cutting board" maxlength="80" required>
   <label for="gpr">Price</label><input id="gpr" type="text" value="${esc(i.price)}" placeholder="e.g. R180 or From R50" maxlength="60">
   <label>Where should it show? (tick one or more)</label><div class="areas">${Object.entries(AREAS).map(([k, v]) => `<label><input type="checkbox" name="area" value="${k}" ${i.areas.includes(k) ? 'checked' : ''}>${v}</label>`).join('')}</div>
+  <div id="ggrp">${groupPick(i.areas, i.groups || [])}</div>
   <label for="gd">Short description (optional)</label><textarea id="gd" rows="3" maxlength="400" placeholder="What it is, sizes, colours">${esc(i.desc)}</textarea>
   <label for="gb">Label on the photo (optional)</label><input id="gb" type="text" value="${esc(i.badge)}" placeholder="e.g. Available immediately" maxlength="40">
   <div class="tick"><span>Show on the website</span><button type="button" class="toggle" id="gs" aria-pressed="${i.show}" aria-label="Show on the website"></button></div>
   <div class="acts"><button class="btn main">${i.id ? 'Save changes' : 'Add to website'}</button>${i.id ? '<button type="button" class="btn" data-delitem>Delete</button>' : ''}</div>
   <p class="note">The photo or video is saved in Drive (folder "Aurora website items") and the item in the Items tab of the Sheet.</p></form>`;
+}
+// Group tick boxes for each ticked service that has groups.
+function groupPick(areas, chosen) {
+  const parts = areas.filter(a => groupsFor(a).length).map(a => `<label>${esc(AREAS[a])} group (tick one or more)</label><div class="areas">${groupsFor(a).map(g =>
+    `<label><input type="checkbox" name="grp" value="${esc(g)}" ${chosen.includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('')}</div>`);
+  return parts.join('');
 }
 function discText(c) {
   return (c.type === '%' ? c.amount + '% off' : c.type === 'R' ? R(c.amount) + ' off' : 'Free delivery') + (c.once ? ' · once per customer' : '') + (c.min ? ' · min ' + R(c.min) : '') +
@@ -220,6 +238,16 @@ function discPanel(i) {
   <div class="acts"><button class="btn main">${i != null ? 'Save changes' : 'Create code'}</button>${i != null ? '<button type="button" class="btn" data-deldisc>Delete code</button>' : ''}</div>
   ${i != null && c.used ? `<p class="note">Used ${c.used} times. Deleting it doesn't change orders that already used it.</p>` : ''}</form>`;
 }
+const REVIEW = 'https://g.page/r/Cel0gmwJ1sqhEBM/review';
+const reviewMsg = first => `Hi${first ? ' ' + first : ''}, thank you for your order from Aurora Studios! We hope you love it. If you have a minute, would you please leave us a Google review? It really helps our small business: ${REVIEW}`;
+function reviewCard() {
+  return `<h2>Ask for Google reviews</h2>
+  <p>Send this to happy customers after they collect or receive their order. Gang sheet customers get it by email automatically when you set an order to Collected or Sent.</p>
+  <p class="note" style="background:#fff;border:1px solid var(--line,#ead9b8);border-radius:10px;padding:10px">${esc(reviewMsg(''))}</p>
+  <div class="acts"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(reviewMsg(''))}" target="_blank" rel="noopener">Send on WhatsApp</a><button class="btn" data-copy="${esc(reviewMsg(''))}">Copy message</button><button class="btn" data-copy="${esc(REVIEW)}">Copy link</button></div>
+  <p style="margin-top:14px">Or let them scan this code (show it on your phone, or print it):</p>
+  <img src="/img/review-qr.png" alt="QR code for the Google review page" width="180" height="180" style="display:block;border-radius:8px">`;
+}
 const SHARE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-5px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
 function installCard() {
   const link = location.origin + '/shop/';
@@ -238,6 +266,8 @@ function moreView() {
   return `<div class="top"><div><h1>Prices and settings</h1><p>What customers see on the website and in the gang sheet builder. Prices save as soon as you change them.</p></div></div>
   <div class="card"><h2>UV DTF sheet prices</h2><table><tr><th>Sheet</th><th>Price (R)</th></tr>${D.sizes.map((s, i) => `<tr><td>${esc(s.name)}${s.show ? '' : ' <span class="note">(hidden)</span>'}</td><td><input type="number" min="0" data-size="${i}" value="${esc(s.price)}" aria-label="${esc(s.name)} price"></td></tr>`).join('')}</table></div>
   <div class="card" style="margin-top:14px"><h2>Delivery prices</h2><table><tr><th>Option</th><th>Price (R)</th></tr>${D.delivery.map((s, i) => `<tr><td>${esc(s.name)}</td><td><input type="number" min="0" data-del="${i}" value="${esc(s.price)}" aria-label="${esc(s.name)} price"></td></tr>`).join('')}</table><p class="note">0 = free. The UV DTF page says "PUDO from R…": tell Edwill if the cheapest PUDO price changes.</p></div>
+  <div class="card" style="margin-top:14px">${reviewCard()}</div>
+  <div class="card" style="margin-top:14px">${groupsCard()}</div>
   <div class="card" style="margin-top:14px"><h2>Notice board on the main page</h2>
    <div class="tick"><span>Show the notice</span><button type="button" class="toggle" id="non" aria-pressed="${n.on}" aria-label="Show the notice"></button></div>
    <label for="nti">Heading</label><input id="nti" type="text" value="${esc(n.title)}" placeholder="Empty = the festive closure notice" maxlength="120">
@@ -245,6 +275,21 @@ function moreView() {
    <div class="acts"><button class="btn main" data-savenotice>Save notice</button></div></div>
   <div class="card" style="margin-top:14px">${installCard()}</div>
   <div class="acts" style="margin-top:14px"><a class="btn" href="${esc(D.sheetUrl)}" target="_blank" rel="noopener">Open the Google Sheet</a><a class="btn" href="/" target="_blank" rel="noopener">Open the website</a><button class="btn" data-setpw>Set or change password</button><button class="btn" data-signout>Sign out</button></div>`;
+}
+// Groups editor (More): one service at a time; changes are kept in gdraft until Save.
+function gdraftNow() { if (!gdraft) gdraft = groupsFor(garea).map(g => ({ name: g, orig: g })); return gdraft; }
+function groupsCard() {
+  const d = gdraftNow(), saved = groupsFor(garea);
+  const changed = d.length !== saved.length || d.some((x, k) => x.name.trim() !== saved[k]);
+  const count = g => D.items.filter(i => i.areas.includes(garea) && (i.groups || []).includes(g)).length;
+  return `<h2>Groups on the service pages</h2>
+  <p class="note" style="margin-top:0">The buttons above the photos on a service page, e.g. Tumblers or Key rings. A group shows on the website once it has an item. Put items in a group on the Items screen.</p>
+  <div class="filters">${GAREAS.map(a => `<button data-garea="${a}" class="${garea === a ? 'on' : ''}">${esc(AREAS[a])} (${groupsFor(a).length})</button>`).join('')}</div>
+  ${d.length ? `<ol class="glist">${d.map((x, k) => `<li><input type="text" data-gname="${k}" value="${esc(x.name)}" maxlength="40" aria-label="Group name" title="${x.orig ? count(x.orig) + (count(x.orig) === 1 ? ' item' : ' items') : 'New group'}">
+    <button type="button" class="ic" data-gup="${k}" aria-label="Move up" ${k ? '' : 'disabled'}>↑</button><button type="button" class="ic" data-gdown="${k}" aria-label="Move down" ${k < d.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="ic" data-gdel="${k}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join('')}</ol>` : `<p class="empty">No groups for ${esc(AREAS[garea])} yet.</p>`}
+  <div class="gadd"><input id="gnew" type="text" maxlength="40" placeholder="New group, e.g. Coasters" aria-label="New group name"><button type="button" class="btn" data-gadd>Add</button></div>
+  <p class="note">Typing a new name renames the group, and its items move with it. Removing a group keeps the items on the page, just not in that group.</p>
+  <div class="acts"><button type="button" class="btn main" data-gsave ${changed ? '' : 'disabled'}>Save groups</button>${changed ? '<button type="button" class="btn" data-gundo>Undo changes</button>' : ''}</div>`;
 }
 function pwPanel(first) {
   return `<form id="pf"><div class="hd"><h2 style="margin:0">${first ? 'Set a password for next time?' : 'Set or change your password'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
@@ -324,7 +369,30 @@ document.addEventListener('click', async e => {
     else if ('close' in ds) close();
     else if ('additem' in ds) { if (tab !== 'items') go('items'); panel(itemPanel('')); }
     else if (ds.item) panel(itemPanel(ds.item));
-    else if (ds.icat) { icat = ds.icat; render(); }
+    else if (ds.icat) { icat = ds.icat; igrp = ''; render(); }
+    else if (ds.igrp != null) { igrp = ds.igrp; render(); }
+    else if (ds.garea) { garea = ds.garea; gdraft = null; render(); }
+    else if (ds.gup != null || ds.gdown != null || ds.gdel != null) {
+      const d = gdraftNow(), k = +(ds.gup ?? ds.gdown ?? ds.gdel);
+      if (ds.gdel != null) d.splice(k, 1);
+      else { const j = ds.gup != null ? k - 1 : k + 1; if (j >= 0 && j < d.length) [d[k], d[j]] = [d[j], d[k]]; }
+      render();
+    }
+    else if ('gadd' in ds) {
+      const d = gdraftNow(), v = $('#gnew').value.replace(/[|,]+/g, ' ').trim();
+      if (!v) { toast('Type the name of the new group'); $('#gnew').focus(); return; }
+      if (d.some(x => x.name.toLowerCase() === v.toLowerCase())) { toast('There is already a group ' + v); return; }
+      d.push({ name: v, orig: '' }); render(); const n = $('#gnew'); if (n) n.focus();
+    }
+    else if ('gsave' in ds) {
+      const d = gdraftNow(), renames = {};
+      if (d.some(x => !x.name.trim())) { toast('A group has no name'); return; }
+      d.forEach(x => { if (x.orig && x.orig !== x.name.trim()) renames[x.orig] = x.name.trim(); });
+      busy('Saving…');
+      const j = await api({ action: 'admin_groups', area: garea, groups: d.map(x => x.name.trim()), renames });
+      D.groups = j.groups; D.items = j.items; gdraft = null; render(); toast('Groups saved. The website shows them within a few minutes.');
+    }
+    else if ('gundo' in ds) { gdraft = null; render(); }
     else if ('adddisc' in ds) panel(discPanel(null));
     else if (ds.de) panel(discPanel(+ds.de));
     else if (ds.dt) {
@@ -335,6 +403,10 @@ document.addEventListener('click', async e => {
     else if (ds.paid) {
       const on = t.getAttribute('aria-pressed') !== 'true'; busy('Saving…');
       const j = await api({ action: 'admin_order', no: ds.paid, paid: on }); upd(j.order); toast(on ? 'Marked paid: amount and date filled in' : 'Marked not paid');
+    }
+    else if (ds.review) {
+      busy('Sending…');
+      const j = await api({ action: 'admin_review', no: ds.review }); upd(j.order); toast('Review request emailed');
     }
     else if (ds.printed) {
       const on = t.getAttribute('aria-pressed') !== 'true'; busy('Saving…');
@@ -381,11 +453,25 @@ async function install() {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
 window.addEventListener('appinstalled', () => { installed = true; render(); });
 
+// Group names: keep the draft up to date while typing, without redrawing the screen.
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.gname != null) {
+    gdraftNow()[+t.dataset.gname].name = t.value.replace(/[|,]+/g, ' ');
+    const b = $('[data-gsave]'); if (b) b.disabled = false;
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'gnew') { e.preventDefault(); const b = $('[data-gadd]'); if (b) b.click(); } });
 document.addEventListener('change', async e => {
   const t = e.target;
   try {
     if (t.id === 'st') { busy('Saving…'); const j = await api({ action: 'admin_order', no: t.dataset.no, status: t.value }); upd(j.order); toast('Status saved: ' + t.value); }
     else if (t.id === 'showtest') { showTest = t.checked; render(); }
+    else if (t.name === 'area' && $('#ggrp')) {
+      const f = $('#gf'), areas = [...f.querySelectorAll('[name=area]:checked')].map(x => x.value), chosen = [...f.querySelectorAll('[name=grp]:checked')].map(x => x.value);
+      $('#ggrp').innerHTML = groupPick(areas, chosen);
+    }
+
     else if (t.id === 'gp' && t.files[0]) {
       const f = t.files[0], v = /^video\//.test(f.type), pv = $('#gpv');
       if (pick && pick.url) URL.revokeObjectURL(pick.url);
@@ -410,7 +496,8 @@ document.addEventListener('submit', async e => {
     if (!$('#gn').value.trim()) { toast('Please give the item a name'); return; }
     if (!areas.length) { toast('Tick at least one place to show it'); return; }
     if (!id && !pick) { toast('Please add a photo or a short video'); return; }
-    const o = { action: 'admin_item_save', item: { id, name: $('#gn').value.trim(), price: $('#gpr').value.trim(), desc: $('#gd').value.trim(), badge: $('#gb').value.trim(), areas, show: $('#gs').getAttribute('aria-pressed') === 'true' } };
+    const o = { action: 'admin_item_save', item: { id, name: $('#gn').value.trim(), price: $('#gpr').value.trim(), desc: $('#gd').value.trim(), badge: $('#gb').value.trim(), areas,
+      groups: [...new Set([...f.querySelectorAll('[name=grp]:checked')].map(x => x.value))], show: $('#gs').getAttribute('aria-pressed') === 'true' } };
     pickBusy = true;
     try {
       if (pick && pick.kind === 'image') { busy('Getting the photo ready…'); o.photo = { b64: await blobB64(await shrinkPhoto(pick.file)), type: 'image/jpeg' }; }
