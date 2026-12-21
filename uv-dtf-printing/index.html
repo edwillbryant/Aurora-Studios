@@ -25,26 +25,167 @@
 <!-- seo:jsonld -->
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org",
-  "@graph": [
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Service",
+   "name": "UV DTF printing",
+   "serviceType": "UV DTF printing",
+   "description": "Full-colour UV DTF stickers and wraps for tumblers, glass, mugs and wood, printed in Vanderbijlpark. Delivered across the Vaal, Johannesburg, Pretoria and SA.",
+   "url": "https://aurorastudiosvaal.co.za/uv-dtf-printing/",
+   "provider": {
+    "@type": "Store",
+    "@id": "https://aurorastudiosvaal.co.za/#business",
+    "name": "Aurora Studios",
+    "url": "https://aurorastudiosvaal.co.za/",
+    "telephone": "+27849882977",
+    "address": {
+     "@type": "PostalAddress",
+     "addressLocality": "Vanderbijlpark",
+     "addressRegion": "Gauteng",
+     "addressCountry": "ZA"
+    }
+   },
+   "areaServed": [
+    "Vanderbijlpark",
+    "Vereeniging",
+    "Sasolburg",
+    "Meyerton",
+    "Johannesburg",
+    "Pretoria",
+    "South Africa"
+   ],
+   "hasOfferCatalog": {
+    "@type": "OfferCatalog",
+    "name": "UV DTF printing: examples and prices",
+    "itemListElement": [
+     {
+      "@type": "Offer",
+      "itemOffered": {
+       "@type": "Service",
+       "name": "UV DTF sheet, A4 (210 × 297 mm)"
+      },
+      "price": 93,
+      "priceCurrency": "ZAR"
+     },
+     {
+      "@type": "Offer",
+      "itemOffered": {
+       "@type": "Service",
+       "name": "UV DTF sheet, A3 (297 × 420 mm)"
+      },
+      "price": 170,
+      "priceCurrency": "ZAR"
+     },
+     {
+      "@type": "Offer",
+      "itemOffered": {
+       "@type": "Service",
+       "name": "UV DTF sheet, Half metre (300 × 500 mm)"
+      },
+      "price": 205,
+      "priceCurrency": "ZAR"
+     },
+     {
+      "@type": "Offer",
+      "itemOffered": {
+       "@type": "Service",
+       "name": "UV DTF sheet, 1 metre (300 × 1000 mm)"
+      },
+      "price": 325,
+      "priceCurrency": "ZAR"
+     }
+    ]
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
     {
-      "@type": "Service",
-      "name": "UV DTF printing",
-      "serviceType": "UV DTF printing",
-      "description": "Full-colour UV DTF stickers and wraps for tumblers, glass, mugs and wood, printed in Vanderbijlpark. Delivered across the Vaal, Johannesburg, Pretoria and SA.",
-      "url": "https://aurorastudiosvaal.co.za/uv-dtf-printing/",
-      "provider": {"@type": "Store", "@id": "https://aurorastudiosvaal.co.za/#business", "name": "Aurora Studios", "url": "https://aurorastudiosvaal.co.za/", "telephone": "+27849882977",
-        "address": {"@type": "PostalAddress", "addressLocality": "Vanderbijlpark", "addressRegion": "Gauteng", "addressCountry": "ZA"}},
-      "areaServed": ["Vanderbijlpark", "Vereeniging", "Sasolburg", "Meyerton", "Johannesburg", "Pretoria", "South Africa"]
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Aurora Studios",
+     "item": "https://aurorastudiosvaal.co.za/"
     },
     {
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "Aurora Studios", "item": "https://aurorastudiosvaal.co.za/"},
-        {"@type": "ListItem", "position": 2, "name": "UV DTF printing", "item": "https://aurorastudiosvaal.co.za/uv-dtf-printing/"}
-      ]
+     "@type": "ListItem",
+     "position": 2,
+     "name": "UV DTF printing",
+     "item": "https://aurorastudiosvaal.co.za/uv-dtf-printing/"
     }
-  ]
+   ]
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://aurorastudiosvaal.co.za/uv-dtf-printing/#faq",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "What is UV DTF printing?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "UV DTF is a full-colour printed transfer that sticks straight onto hard, smooth surfaces, like a very detailed sticker. You peel it, press it on and smooth it down. No heat press is needed."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What can I put UV DTF stickers on?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Most hard, smooth surfaces: glasses, tumblers, mugs, water bottles, books, wood and acrylic are a few examples."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How much does UV DTF printing cost, and what sizes are there?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Prices are per sheet, excluding delivery: A4 (210 × 297 mm): R93; A3 (297 × 420 mm): R170; Half metre (300 × 500 mm): R205; 1 metre (300 × 1000 mm): R325"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What is a gang sheet, and how do I order one?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "A gang sheet is one sheet filled with as many of your designs as fit. Use our online builder: pick a size, upload your designs, arrange them and send the sheet to us. You see the price as you go, and you don't need an account."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What file should I send?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "A PNG at 300 DPI with a transparent background works best. The builder also takes JPG and WebP. If you have a PDF, WhatsApp it to us."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can UV DTF items go in the dishwasher?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Hand wash only. UV DTF prints are not dishwasher or microwave safe."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How long does it take, and what does delivery cost?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Your sheet is ready 3 to 5 working days after payment. PUDO delivery anywhere in South Africa is R69 to a locker or R97 to your door, and usually takes 2 to 4 working days after printing. Collection is free in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I pay for a gang sheet?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "By EFT. After you send your sheet, the checkout page shows our bank details. Use your order number as the reference. We print once the full amount is paid."
+     }
+    }
+   ]
+  }
+ ]
 }
 </script>
 <!-- /seo:jsonld -->
@@ -416,6 +557,20 @@ footer a.email{color:inherit;font-weight:600;text-underline-offset:3px}
 .socials a:hover{background:var(--wine-deep)}
 .socials svg{width:1.35em;height:1.35em;flex:none}
 footer .socials{margin:1rem 0}
+/* Questions and answers */
+.faq{max-width:760px;margin:2rem auto 0;padding:1.8rem clamp(1.3rem,4vw,2.4rem)}
+.faq details{border-bottom:1px solid rgba(107,74,54,.35)}
+.faq details:last-child{border-bottom:0}
+.faq summary{display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:48px;padding:.7rem 0;cursor:pointer;list-style:none;font-weight:600;color:var(--wine)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";flex:none;font-size:1.5rem;line-height:1}
+.faq details[open] summary::after{content:"\2212"}
+.faq summary:focus-visible{outline:3px solid #f0b54a;outline-offset:2px}
+.faq .a{padding:0 0 .9rem}
+.faq .a p{margin:0 0 .5rem}
+.faq .a ul{margin:.2rem 0 .5rem;padding-left:1.2rem}
+.faq a{color:var(--wine);font-weight:600}
+.cat-faq{margin-top:4rem}
 /* Footer */
 footer{padding-block:3rem;text-align:center}
 footer .logo{font-size:3.4rem;color:var(--parch)}
@@ -477,7 +632,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <h3 class="uvp-title">UV DTF Prints: build your own gang sheet</h3>
           <p class="uvp-price"><span id="uvPrice">R93</span></p>
           <span class="uvp-off" id="uvOff"></span>
-          <p class="uvp-small">Price per sheet, excluding delivery. PUDO delivery (from R65) is added to your total when you send your gang sheet. Collection in SW5 is free.</p>
+          <p class="uvp-small">Price per sheet, excluding delivery. PUDO delivery (from <span data-live="pudo:locker">R69</span>) is added to your total when you send your gang sheet. Collection in SW5 is free.</p>
           <label class="uvp-size">Size
             <select id="uvSize">
               <option value="A4" data-price="93">A4 (210 × 297 mm)</option>
@@ -500,6 +655,20 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         </div>
       </div>
       <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/sublimation-printing/">Sublimation printing</a><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/3d-printing/">3D printing</a></nav>
+      <div class="cat-faq">
+        <h2 class="script"><span class="acr">UV DTF</span> printing: your questions</h2>
+        <p class="lede">Tap a question to see the answer.</p>
+        <div class="parch faq">
+          <details><summary>What is UV DTF printing?</summary><div class="a"><p>UV DTF is a full-colour printed transfer that sticks straight onto hard, smooth surfaces, like a very detailed sticker. You peel it, press it on and smooth it down. No heat press is needed.</p></div></details>
+          <details><summary>What can I put UV DTF stickers on?</summary><div class="a"><p>Most hard, smooth surfaces: glasses, tumblers, mugs, water bottles, books, wood and acrylic are a few examples.</p></div></details>
+          <details><summary>How much does UV DTF printing cost, and what sizes are there?</summary><div class="a"><p>Prices are per sheet, excluding delivery:</p><ul><li>A4 (210 × 297 mm): <span data-live="size:A4">R93</span></li><li>A3 (297 × 420 mm): <span data-live="size:A3">R170</span></li><li>Half metre (300 × 500 mm): <span data-live="size:Half metre">R205</span></li><li>1 metre (300 × 1000 mm): <span data-live="size:1 metre">R325</span></li></ul></div></details>
+          <details><summary>What is a gang sheet, and how do I order one?</summary><div class="a"><p>A gang sheet is one sheet filled with as many of your designs as fit. Use our <a href="/uv-dtf-printing/gang-sheet/">online builder</a>: pick a size, upload your designs, arrange them and send the sheet to us. You see the price as you go, and you don't need an account.</p></div></details>
+          <details><summary>What file should I send?</summary><div class="a"><p>A PNG at 300 DPI with a transparent background works best. The builder also takes JPG and WebP. If you have a PDF, WhatsApp it to us.</p></div></details>
+          <details><summary>Can UV DTF items go in the dishwasher?</summary><div class="a"><p>No. Hand wash only. UV DTF prints are not dishwasher or microwave safe.</p></div></details>
+          <details><summary>How long does it take, and what does delivery cost?</summary><div class="a"><p>Your sheet is ready 3 to 5 working days after payment. PUDO delivery anywhere in South Africa is <span data-live="pudo:locker">R69</span> to a locker or <span data-live="pudo:door">R97</span> to your door, and usually takes 2 to 4 working days after printing. Collection is free in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria.</p></div></details>
+          <details><summary>How do I pay for a gang sheet?</summary><div class="a"><p>By EFT. After you send your sheet, the checkout page shows our bank details. Use your order number as the reference. We print once the full amount is paid.</p></div></details>
+        </div>
+      </div>
     </div>
   </section>
   <section class="wood on-wood" id="order">
@@ -550,6 +719,10 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
 </footer>
 
 <script>
+// Questions with a data-until date remove themselves on that day (e.g. the festive closure)
+[].forEach.call(document.querySelectorAll('.faq [data-until]'),function(d){if(new Date()>=new Date(d.dataset.until+'T00:00:00+02:00'))d.remove()});
+</script>
+<script>
 document.getElementById('copy').addEventListener('click',function(){
   var b=this;
   function done(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1600)}
@@ -576,6 +749,7 @@ document.getElementById('copy').addEventListener('click',function(){
   var sel=document.getElementById('uvSize'),price=document.getElementById('uvPrice'),go=document.getElementById('uvGo');
   var off=document.getElementById('uvOff'),DEALS={'1 metre':[15,'INTRO1M_15'],'half metre':[10,'INTROHALF_10'],'a3':[5,'INTROA3A4_5'],'a4':[5,'INTROA3A4_5']};
   function show(){var o=sel.options[sel.selectedIndex];if(!o)return;price.textContent='R'+Number(o.dataset.price).toLocaleString('en-ZA');var d=DEALS[String(o.value).toLowerCase()];if(off){if(d){var n=Math.round(o.dataset.price*(100-d[0]))/100;off.innerHTML='R'+n.toLocaleString('en-ZA',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})+' with code '+d[1]+' ('+d[0]+'% off your first order)'}else off.textContent=''}go.href='/uv-dtf-printing/gang-sheet/?size='+encodeURIComponent(o.value)}
+  function live(k,v){[].forEach.call(sec.querySelectorAll('[data-live]'),function(e){if(e.dataset.live===k)e.textContent='R'+Number(v).toLocaleString('en-ZA')})}
   sel.addEventListener('change',show);show();
   [].forEach.call(sec.querySelectorAll('.code'),function(b){b.addEventListener('click',function(){var c=b.dataset.code;
     function done(){b.textContent='Copied!';setTimeout(function(){b.textContent=c},1500)}
@@ -585,7 +759,8 @@ document.getElementById('copy').addEventListener('click',function(){
     fetch(api+'?action=config').then(function(r){return r.json()}).then(function(j){
       if(!j||!j.sizes||!j.sizes.length)return;var cur=sel.value;sel.innerHTML='';
       j.sizes.forEach(function(z){var o=document.createElement('option');o.value=z.name;o.dataset.price=z.price;
-        var w=Math.round(z.width_cm*10),h=Math.round(z.height_cm*10);o.textContent=z.name+' ('+w+' × '+h+' mm)';if(z.name===cur)o.selected=true;sel.appendChild(o)});show();
+        var w=Math.round(z.width_cm*10),h=Math.round(z.height_cm*10);o.textContent=z.name+' ('+w+' × '+h+' mm)';if(z.name===cur)o.selected=true;sel.appendChild(o);live('size:'+z.name,z.price)});show();
+      String(j.settings&&j.settings.delivery_options||'').split('|').forEach(function(t){var m=t.match(/^(.*PUDO.*)=\s*(\d+)/i);if(m)live(/door/i.test(m[1])?'pudo:door':'pudo:locker',m[2])});
     }).catch(function(){})};
   document.head.appendChild(s);
 })();

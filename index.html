@@ -39,7 +39,7 @@
       "telephone": "+27849882977",
       "email": "aurorastudios74@gmail.com",
       "sameAs": ["https://www.instagram.com/aurorastudios.sa", "https://www.facebook.com/profile.php?id=61597290098077"],
-      "priceRange": "R20 - R300",
+      "priceRange": "R20 - R325",
       "currenciesAccepted": "ZAR",
       "paymentAccepted": "EFT, Card",
       "founder": {"@type": "Person", "name": "Michelle Bryant"},
@@ -58,6 +58,13 @@
         {"@type": "City", "name": "Pretoria"},
         {"@type": "Country", "name": "South Africa"}
       ],
+      "specialOpeningHoursSpecification": {
+        "@type": "OpeningHoursSpecification",
+        "opens": "00:00",
+        "closes": "00:00",
+        "validFrom": "2026-12-16",
+        "validThrough": "2027-01-04"
+      },
       "contactPoint": {
         "@type": "ContactPoint",
         "telephone": "+27849882977",
@@ -85,6 +92,73 @@
 }
 </script>
 <!-- /seo:jsonld -->
+<!-- seo:faq -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "@id": "https://aurorastudiosvaal.co.za/#faq",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "What does Aurora Studios make?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Aurora Studios makes personalised gifts by hand in Vanderbijlpark, South Africa. We do sublimation printing, laser cutting and engraving, vinyl cutting, 3D printing and UV DTF printing. The gifts on this website are examples, not the full list. If you have something else in mind, ask us. We can personalise almost anything."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I order a personalised gift?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Send a WhatsApp to 084 988 2977 with the name, wording or photo you want on your gift. We agree the design, price and ready date with you before we start. You don't need an account. UV DTF sheets can also be ordered online with our gang sheet builder."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How long does an order take?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Orders are ready 3 to 5 working days after you've confirmed the details and paid. Delivery time comes on top of that."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How much does a personalised gift cost?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Name ornaments start from R20, photo ornaments from R30 and personalised mugs from R50. These are starting prices: size, wording and extra detail can change the final price. For your own idea, WhatsApp us for a quote."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I pay?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Gifts are paid by EFT or card. UV DTF sheets ordered online are paid by EFT, with your order number as the reference. All orders are paid in full before we start."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Do you deliver, and what areas do you serve?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes, we deliver anywhere in South Africa by courier, PostNet, Pargo, PAXI or PUDO locker, at an additional cost. We're based in Vanderbijlpark and serve Vereeniging, Sasolburg and Meyerton in the Vaal, plus Johannesburg, Pretoria and the rest of the country."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Where can I collect my order?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Collect in SW5, Vanderbijlpark, or once a month at our collection point in Garsfontein, Pretoria. WhatsApp us for the next Pretoria date."
+   }
+  }
+ ]
+}
+</script>
+<!-- /seo:faq -->
 <link rel="icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="96x96" href="/img/favicon-96.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/img/favicon-192.png">
@@ -453,6 +527,20 @@ footer a.email{color:inherit;font-weight:600;text-underline-offset:3px}
 .socials a:hover{background:var(--wine-deep)}
 .socials svg{width:1.35em;height:1.35em;flex:none}
 footer .socials{margin:1rem 0}
+/* Questions and answers */
+.faq{max-width:760px;margin:2rem auto 0;padding:1.8rem clamp(1.3rem,4vw,2.4rem)}
+.faq details{border-bottom:1px solid rgba(107,74,54,.35)}
+.faq details:last-child{border-bottom:0}
+.faq summary{display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:48px;padding:.7rem 0;cursor:pointer;list-style:none;font-weight:600;color:var(--wine)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";flex:none;font-size:1.5rem;line-height:1}
+.faq details[open] summary::after{content:"\2212"}
+.faq summary:focus-visible{outline:3px solid #f0b54a;outline-offset:2px}
+.faq .a{padding:0 0 .9rem}
+.faq .a p{margin:0 0 .5rem}
+.faq .a ul{margin:.2rem 0 .5rem;padding-left:1.2rem}
+.faq a{color:var(--wine);font-weight:600}
+.cat-faq{margin-top:4rem}
 /* Footer */
 footer{padding-block:3rem;text-align:center}
 footer .logo{font-size:3.4rem;color:var(--parch)}
@@ -530,7 +618,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
   <section class="wood on-wood" id="gallery" aria-labelledby="gallery-title" hidden>
     <div class="wrap">
       <h2 class="script" id="gallery-title">Our gallery</h2>
-      <p class="lede">A look at everything we make. Tap a photo to see more and order.</p>
+      <p class="lede">A look at some of the things we make. Tap a photo to see more and order.</p>
       <div class="gal" aria-roledescription="carousel"><div class="gal-track" tabindex="0" aria-label="All our gifts, one after the other"></div>
         <div class="gal-nav"><button type="button" class="gal-prev" aria-label="Previous">&lsaquo;</button><button type="button" class="gal-play" aria-pressed="false">Pause</button><button type="button" class="gal-next" aria-label="Next">&rsaquo;</button></div>
       </div>
@@ -672,6 +760,16 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         </article>
       </div>
       <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/3d-printing/">3D printing</a><a class="svc-btn" href="/uv-dtf-printing/">UV DTF printing</a></nav>
+      <div class="cat-faq">
+        <h2 class="script">Mugs, tumblers and photo gifts: your questions</h2>
+        <p class="lede">Tap a question to see the answer.</p>
+        <div class="parch faq">
+          <details><summary>What can you print with sublimation?</summary><div class="a"><p>Mugs, tumblers and photo ornaments are a few examples. Sublimation fuses a full-colour design into the item itself, so photos, names, quotes and patterns all work well. Don't see what you're looking for? Ask us.</p></div></details>
+          <details><summary>How much does a personalised mug or tumbler cost?</summary><div class="a"><p>Personalised mugs start from R50 and photo ornaments from R30. Tumbler prices depend on the tumbler and the design, so WhatsApp us for a quote on your own idea.</p></div></details>
+          <details><summary>Can I use my own photo or design?</summary><div class="a"><p>Yes. Send us your photo, name or wording on WhatsApp. The original photo prints sharper than a screenshot or a picture saved from social media.</p></div></details>
+          <details><summary>How long does it take, and do you deliver?</summary><div class="a"><p>Orders are ready 3 to 5 working days after you've paid. We send orders anywhere in South Africa by courier, PostNet, Pargo, PAXI or PUDO locker, at an additional cost. You can also collect in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria.</p></div></details>
+        </div>
+      </div>
     </div>
   </section>
   <section class="wood on-wood cat-page" id="laser" hidden>
@@ -703,6 +801,16 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         </article>
       </div>
       <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/sublimation-printing/">Sublimation printing</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/3d-printing/">3D printing</a><a class="svc-btn" href="/uv-dtf-printing/">UV DTF printing</a></nav>
+      <div class="cat-faq">
+        <h2 class="script">Laser engraving: your questions</h2>
+        <p class="lede">Tap a question to see the answer.</p>
+        <div class="parch faq">
+          <details><summary>What can you laser cut and engrave?</summary><div class="a"><p>Wooden gift boxes, name ornaments and keepsakes are a few examples. Have a different idea? Ask us and we'll tell you if we can make it.</p></div></details>
+          <details><summary>Can you engrave a name or message?</summary><div class="a"><p>Yes. Send us the name, date or message on WhatsApp and we'll agree the design with you before we cut or engrave anything.</p></div></details>
+          <details><summary>How much does laser engraving cost?</summary><div class="a"><p>Name ornaments start from R20 and book lovers' ornaments from R50. Wooden gift boxes are priced by size and design, so WhatsApp us for a quote.</p></div></details>
+          <details><summary>How long does it take, and do you deliver?</summary><div class="a"><p>Orders are ready 3 to 5 working days after you've paid. We send orders anywhere in South Africa by courier, PostNet, Pargo, PAXI or PUDO locker, at an additional cost. You can also collect in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria.</p></div></details>
+        </div>
+      </div>
     </div>
   </section>
   <section class="wood on-wood cat-page" id="vinyl" hidden>
@@ -722,6 +830,16 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         </article>
       </div>
       <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/sublimation-printing/">Sublimation printing</a><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/3d-printing/">3D printing</a><a class="svc-btn" href="/uv-dtf-printing/">UV DTF printing</a></nav>
+      <div class="cat-faq">
+        <h2 class="script">Vinyl decals: your questions</h2>
+        <p class="lede">Tap a question to see the answer.</p>
+        <div class="parch faq">
+          <details><summary>What can I use vinyl decals for?</summary><div class="a"><p>Names, quotes and verses on tumblers, and decals for cars, windows and laptops are a few examples. Tell us where it will go and we'll help you choose.</p></div></details>
+          <details><summary>How much does a vinyl decal cost?</summary><div class="a"><p>Decals are priced by size and design. WhatsApp us your wording or idea and the size you need, and we'll send you a quote.</p></div></details>
+          <details><summary>Should I choose vinyl or UV DTF?</summary><div class="a"><p>Vinyl is cut from solid-colour sheets, so it suits names, quotes and simple shapes. For photos, full-colour logos or fine detail, choose <a href="/uv-dtf-printing/">UV DTF printing</a>.</p></div></details>
+          <details><summary>How long does it take, and do you deliver?</summary><div class="a"><p>Orders are ready 3 to 5 working days after you've paid. We send orders anywhere in South Africa by courier, PostNet, Pargo, PAXI or PUDO locker, at an additional cost. You can also collect in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria.</p></div></details>
+        </div>
+      </div>
     </div>
   </section>
   <section class="wood on-wood cat-page" id="3d-printing" hidden>
@@ -745,6 +863,16 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         </article>
       </div>
       <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/sublimation-printing/">Sublimation printing</a><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/uv-dtf-printing/">UV DTF printing</a></nav>
+      <div class="cat-faq">
+        <h2 class="script"><span class="acr">3D</span> printing: your questions</h2>
+        <p class="lede">Tap a question to see the answer.</p>
+        <div class="parch faq">
+          <details><summary>What can you 3D print?</summary><div class="a"><p>Night lights, pencil holders, cookie and clay cutters, toys and decor are a few examples. Have your own idea? Send it to us on WhatsApp and we'll tell you if we can print it.</p></div></details>
+          <details><summary>How much does a 3D printed gift cost?</summary><div class="a"><p>Our gnome night light and our pencil holders are R130 each. Other prints are priced by size and detail, so ask us for a quote.</p></div></details>
+          <details><summary>Can I choose the colour?</summary><div class="a"><p>Yes. The gnome night light is printed in your favourite colour, and the pencil holders come in different colours. Tell us which colour you'd like when you order.</p></div></details>
+          <details><summary>How long does it take, and do you deliver?</summary><div class="a"><p>Orders are ready 3 to 5 working days after you've paid. We send orders anywhere in South Africa by courier, PostNet, Pargo, PAXI or PUDO locker, at an additional cost. You can also collect in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria.</p></div></details>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -764,7 +892,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <h3 class="uvp-title">UV DTF Prints: build your own gang sheet</h3>
           <p class="uvp-price"><span id="uvPrice">R93</span></p>
           <span class="uvp-off" id="uvOff"></span>
-          <p class="uvp-small">Price per sheet, excluding delivery. PUDO delivery (from R65) is added to your total when you send your gang sheet. Collection in SW5 is free.</p>
+          <p class="uvp-small">Price per sheet, excluding delivery. PUDO delivery (from <span data-live="pudo:locker">R69</span>) is added to your total when you send your gang sheet. Collection in SW5 is free.</p>
           <label class="uvp-size">Size
             <select id="uvSize">
               <option value="A4" data-price="93">A4 (210 × 297 mm)</option>
@@ -787,6 +915,20 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         </div>
       </div>
       <nav class="cat-other" aria-label="Other services"><a class="svc-btn" href="/sublimation-printing/">Sublimation printing</a><a class="svc-btn" href="/laser-engraving/">Laser cutting &amp; engraving</a><a class="svc-btn" href="/vinyl-decals/">Vinyl cutting</a><a class="svc-btn" href="/3d-printing/">3D printing</a></nav>
+      <div class="cat-faq">
+        <h2 class="script"><span class="acr">UV DTF</span> printing: your questions</h2>
+        <p class="lede">Tap a question to see the answer.</p>
+        <div class="parch faq">
+          <details><summary>What is UV DTF printing?</summary><div class="a"><p>UV DTF is a full-colour printed transfer that sticks straight onto hard, smooth surfaces, like a very detailed sticker. You peel it, press it on and smooth it down. No heat press is needed.</p></div></details>
+          <details><summary>What can I put UV DTF stickers on?</summary><div class="a"><p>Most hard, smooth surfaces: glasses, tumblers, mugs, water bottles, books, wood and acrylic are a few examples.</p></div></details>
+          <details><summary>How much does UV DTF printing cost, and what sizes are there?</summary><div class="a"><p>Prices are per sheet, excluding delivery:</p><ul><li>A4 (210 × 297 mm): <span data-live="size:A4">R93</span></li><li>A3 (297 × 420 mm): <span data-live="size:A3">R170</span></li><li>Half metre (300 × 500 mm): <span data-live="size:Half metre">R205</span></li><li>1 metre (300 × 1000 mm): <span data-live="size:1 metre">R325</span></li></ul></div></details>
+          <details><summary>What is a gang sheet, and how do I order one?</summary><div class="a"><p>A gang sheet is one sheet filled with as many of your designs as fit. Use our <a href="/uv-dtf-printing/gang-sheet/">online builder</a>: pick a size, upload your designs, arrange them and send the sheet to us. You see the price as you go, and you don't need an account.</p></div></details>
+          <details><summary>What file should I send?</summary><div class="a"><p>A PNG at 300 DPI with a transparent background works best. The builder also takes JPG and WebP. If you have a PDF, WhatsApp it to us.</p></div></details>
+          <details><summary>Can UV DTF items go in the dishwasher?</summary><div class="a"><p>No. Hand wash only. UV DTF prints are not dishwasher or microwave safe.</p></div></details>
+          <details><summary>How long does it take, and what does delivery cost?</summary><div class="a"><p>Your sheet is ready 3 to 5 working days after payment. PUDO delivery anywhere in South Africa is <span data-live="pudo:locker">R69</span> to a locker or <span data-live="pudo:door">R97</span> to your door, and usually takes 2 to 4 working days after printing. Collection is free in SW5, Vanderbijlpark, or once a month in Garsfontein, Pretoria.</p></div></details>
+          <details><summary>How do I pay for a gang sheet?</summary><div class="a"><p>By EFT. After you send your sheet, the checkout page shows our bank details. Use your order number as the reference. We print once the full amount is paid.</p></div></details>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -802,6 +944,23 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <li><svg class="heart"><use href="#heart"/></svg>Exactly what you asked for</li>
           <li><svg class="heart"><use href="#heart"/></svg>Great value</li>
         </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wood on-wood" id="faq">
+    <div class="wrap">
+      <h2 class="script">Questions we often get</h2>
+      <p class="lede">Tap a question to see the answer. Can't find yours? WhatsApp us.</p>
+      <div class="parch faq">
+        <details><summary>What does Aurora Studios make?</summary><div class="a"><p>Aurora Studios makes personalised gifts by hand in Vanderbijlpark, South Africa. We do <a href="/sublimation-printing/">sublimation printing</a>, <a href="/laser-engraving/">laser cutting and engraving</a>, <a href="/vinyl-decals/">vinyl cutting</a>, <a href="/3d-printing/">3D printing</a> and <a href="/uv-dtf-printing/">UV DTF printing</a>.</p><p>The gifts on this website are examples, not the full list. If you have something else in mind, ask us. We can personalise almost anything.</p></div></details>
+        <details><summary>How do I order a personalised gift?</summary><div class="a"><p>Send a WhatsApp to <a href="https://wa.me/27849882977" target="_blank" rel="noopener">084 988 2977</a> with the name, wording or photo you want on your gift. We agree the design, price and ready date with you before we start. You don't need an account.</p><p>UV DTF sheets can also be ordered online with our <a href="/uv-dtf-printing/gang-sheet/">gang sheet builder</a>.</p></div></details>
+        <details><summary>How long does an order take?</summary><div class="a"><p>Orders are ready 3 to 5 working days after you've confirmed the details and paid. Delivery time comes on top of that.</p></div></details>
+        <details data-until="2027-01-06"><summary>Are you open over the festive season?</summary><div class="a"><p>We are closed from 16 December 2026 until 5 January 2027.</p></div></details>
+        <details><summary>How much does a personalised gift cost?</summary><div class="a"><p>Name ornaments start from R20, photo ornaments from R30 and personalised mugs from R50. These are starting prices: size, wording and extra detail can change the final price. For your own idea, WhatsApp us for a quote.</p></div></details>
+        <details><summary>How do I pay?</summary><div class="a"><p>Gifts are paid by EFT or card. UV DTF sheets ordered online are paid by EFT, with your order number as the reference. All orders are paid in full before we start.</p></div></details>
+        <details><summary>Do you deliver, and what areas do you serve?</summary><div class="a"><p>Yes, we deliver anywhere in South Africa by courier, PostNet, Pargo, PAXI or PUDO locker, at an additional cost. We're based in Vanderbijlpark and serve Vereeniging, Sasolburg and Meyerton in the Vaal, plus Johannesburg, Pretoria and the rest of the country.</p></div></details>
+        <details><summary>Where can I collect my order?</summary><div class="a"><p>Collect in SW5, Vanderbijlpark, or once a month at our collection point in Garsfontein, Pretoria. WhatsApp us for the next Pretoria date.</p></div></details>
       </div>
     </div>
   </section>
@@ -854,6 +1013,10 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
 </footer>
 
 <script>
+// Questions with a data-until date remove themselves on that day (e.g. the festive closure)
+[].forEach.call(document.querySelectorAll('.faq [data-until]'),function(d){if(new Date()>=new Date(d.dataset.until+'T00:00:00+02:00'))d.remove()});
+</script>
+<script>
 document.getElementById('copy').addEventListener('click',function(){
   var b=this;
   function done(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1600)}
@@ -880,6 +1043,7 @@ document.getElementById('copy').addEventListener('click',function(){
   var sel=document.getElementById('uvSize'),price=document.getElementById('uvPrice'),go=document.getElementById('uvGo');
   var off=document.getElementById('uvOff'),DEALS={'1 metre':[15,'INTRO1M_15'],'half metre':[10,'INTROHALF_10'],'a3':[5,'INTROA3A4_5'],'a4':[5,'INTROA3A4_5']};
   function show(){var o=sel.options[sel.selectedIndex];if(!o)return;price.textContent='R'+Number(o.dataset.price).toLocaleString('en-ZA');var d=DEALS[String(o.value).toLowerCase()];if(off){if(d){var n=Math.round(o.dataset.price*(100-d[0]))/100;off.innerHTML='R'+n.toLocaleString('en-ZA',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})+' with code '+d[1]+' ('+d[0]+'% off your first order)'}else off.textContent=''}go.href='/uv-dtf-printing/gang-sheet/?size='+encodeURIComponent(o.value)}
+  function live(k,v){[].forEach.call(sec.querySelectorAll('[data-live]'),function(e){if(e.dataset.live===k)e.textContent='R'+Number(v).toLocaleString('en-ZA')})}
   sel.addEventListener('change',show);show();
   [].forEach.call(sec.querySelectorAll('.code'),function(b){b.addEventListener('click',function(){var c=b.dataset.code;
     function done(){b.textContent='Copied!';setTimeout(function(){b.textContent=c},1500)}
@@ -889,7 +1053,8 @@ document.getElementById('copy').addEventListener('click',function(){
     fetch(api+'?action=config').then(function(r){return r.json()}).then(function(j){
       if(!j||!j.sizes||!j.sizes.length)return;var cur=sel.value;sel.innerHTML='';
       j.sizes.forEach(function(z){var o=document.createElement('option');o.value=z.name;o.dataset.price=z.price;
-        var w=Math.round(z.width_cm*10),h=Math.round(z.height_cm*10);o.textContent=z.name+' ('+w+' × '+h+' mm)';if(z.name===cur)o.selected=true;sel.appendChild(o)});show();
+        var w=Math.round(z.width_cm*10),h=Math.round(z.height_cm*10);o.textContent=z.name+' ('+w+' × '+h+' mm)';if(z.name===cur)o.selected=true;sel.appendChild(o);live('size:'+z.name,z.price)});show();
+      String(j.settings&&j.settings.delivery_options||'').split('|').forEach(function(t){var m=t.match(/^(.*PUDO.*)=\s*(\d+)/i);if(m)live(/door/i.test(m[1])?'pudo:door':'pudo:locker',m[2])});
     }).catch(function(){})};
   document.head.appendChild(s);
 })();
