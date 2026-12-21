@@ -400,6 +400,14 @@ header .wrap{position:relative;z-index:1}
 .svc-btn.soon{background:var(--wine);color:#fff3e3;cursor:default;font-style:italic}
 @media (min-width:901px) and (max-width:1100px){.medal{width:150px;height:150px}}
 @media (max-width:900px){.svc:last-child:nth-child(odd){grid-column:1/-1}}
+/* Google review ask */
+.review{max-width:640px;margin:2.6rem auto 0;text-align:center;padding:1.6rem 1.4rem 1.8rem}
+.review h3{font-family:var(--f-script);font-weight:400;color:var(--wine);font-size:clamp(2rem,5vw,2.5rem);margin:0 0 .2rem;line-height:1.1}
+.review .stars{color:#e0a526;font-size:1.7rem;letter-spacing:.2em;margin:.1rem 0 .5rem}
+.review p{margin:.3rem auto .9rem;max-width:34rem}
+.review .btn{background:var(--wine);box-shadow:0 3px 0 var(--wine-deep),0 8px 18px rgba(0,0,0,.3)}
+.review .btn svg{width:1.2em;height:1.2em}
+footer a.rev{color:inherit;font-weight:600;text-underline-offset:3px}
 footer a.email{color:inherit;font-weight:600;text-underline-offset:3px}
 /* Footer */
 footer{padding-block:3rem;text-align:center}
@@ -496,6 +504,12 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
         <div><dt>Custom requests</dt><dd>We can personalise almost anything. Just ask.</dd></div>
       </dl>
       <p style="text-align:center;margin-top:2.4rem"><a class="btn wa-link" href="https://wa.me/27849882977" target="_blank" rel="noopener"><svg><use href="#wa"/></svg>Start your order</a></p>
+      <div class="parch review" id="review">
+        <h3>Loved your order?</h3>
+        <div class="stars" aria-hidden="true">★★★★★</div>
+        <p>Please tell others on Google. A short review helps a small, handmade business like ours more than you know. Thank you!</p>
+        <a class="btn" href="/review" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>Leave a Google review</a>
+      </div>
     </div>
   </section>
 </main>
@@ -505,6 +519,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
     <img class="foot-stamp" src="/img/logo-stamp.png" alt="Aurora Studios logo" loading="lazy" width="140" height="140">
     <p>WhatsApp <span class="number" id="num">084 988 2977</span><button class="copy" id="copy" type="button">Copy</button></p>
     <p>Email <a class="email" href="mailto:aurorastudios74@gmail.com">aurorastudios74@gmail.com</a></p>
+    <p>Bought from us? <a class="rev" href="/review" target="_blank" rel="noopener">Review us on Google ★</a></p>
     <p>Michelle Bryant · SW5, Vanderbijlpark</p>
     <p style="opacity:.75;font-size:.9rem"><a href="/sublimation-printing/" style="color:inherit">Sublimation</a> · <a href="/laser-engraving/" style="color:inherit">Laser engraving</a> · <a href="/vinyl-decals/" style="color:inherit">Vinyl</a> · <a href="/3d-printing/" style="color:inherit">3D printing</a> · <a href="/uv-dtf-printing/" style="color:inherit">UV DTF</a></p>
     <p style="opacity:.75;font-size:.9rem">Personalised gifts for Vanderbijlpark, Vereeniging, Sasolburg, Meyerton, Johannesburg and Pretoria</p>

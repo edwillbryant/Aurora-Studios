@@ -1102,6 +1102,7 @@ function admin_(o, me) {
       case 'admin_load': return adminLoad_(me);
       case 'admin_order_files': return orderFiles_(o.no);
       case 'admin_order': return { ok: true, order: updateOrder_(o) };
+      case 'admin_review': { const row = orderRow_(o.no); if (!row) throw new Error('Order not found.'); sendReviewEmail_(row, /Sent$/.test(row.status)); return { ok: true, order: adminOrders_().find(x => x.no === row.no) }; }
       case 'admin_item_save': { const r = saveItem_(o); clearItemsCache_(); return r; }
       case 'admin_item_delete': deleteItem_(o.id); clearItemsCache_(); return { ok: true, items: adminItems_() };
       case 'admin_disc_save': return saveDiscount_(o);
@@ -1142,7 +1143,7 @@ function adminOrders_() {
       where: String(g(OC.where)), sheet: String(g(OC.sheet)), qty: Number(g(OC.qty)) || 1, total, ship: Number(g(OC.ship)) || 0, disc, code: String(g(OC.code) || ''),
       due: Math.round((total - disc) * 100) / 100, designs: Number(g(11)) || 0, notes: String(g(12) || ''), folder: String(g(13) || ''),
       status: String(g(OC.status) || ''), method: String(g(OC.method) || ''), paid: Number(g(OC.paid)) || 0, paidAt: d(g(OC.paidAt)),
-      printed: g(OC_PRINTED) === true, account: String(g(16) || '') };
+      printed: g(OC_PRINTED) === true, account: String(g(16) || ''), reviewSent: reviewSent_(String(g(OC.no))) };
   }).filter(x => x.no).reverse();
 }
 
@@ -1181,6 +1182,8 @@ function updateOrder_(o) {
     if (test && !/^TEST/.test(st)) st = 'TEST ' + st;
     sh.getRange(row.r, OC.status).setValue(st);
     if (/Paid$/.test(st)) o.paid = o.paid == null ? true : o.paid;
+    // Collected or sent: thank the customer and ask for a Google review (once per order)
+    if (/(Collected|Sent)$/.test(st) && !reviewSent_(row.no)) try { sendReviewEmail_(row, /Sent$/.test(st)); } catch (e) { console.warn('review email ' + row.no + ': ' + e.message); }
   }
   if (o.paid === true) {
     if (!row.paid && row.due > 0) sh.getRange(row.r, OC.paid).setValue(row.due);
@@ -1307,4 +1310,39 @@ function saveSetting_(key, value, help) {
   const sh = ss_().getSheetByName('Settings'), r = rowOf_(sh, 1, key);
   if (r) sh.getRange(r, 2).setValue(value);
   else sh.appendRow([key, value, help || '']);
+}
+
+/* ======================================================================
+ * Google reviews
+ * When an order's Status becomes Collected or Sent in the shop app, the customer gets one
+ * thank-you email with a button to Google's review page. Michelle can also send it again
+ * (or for an order whose status was changed in the Sheet) with "Email review request".
+ * Sent dates are kept in Script Properties as review_<order number>.
+ * Set the Script Property REVIEW_EMAIL to off to stop the automatic email.
+ * ====================================================================== */
+const REVIEW_URL = 'https://g.page/r/Cel0gmwJ1sqhEBM/review';
+let reviewProps_ = null;
+function reviewSent_(no) {
+  if (!reviewProps_) reviewProps_ = props_().getProperties();
+  return reviewProps_['review_' + no] || '';
+}
+function sendReviewEmail_(row, sent) {
+  if (/^off$/i.test(prop_('REVIEW_EMAIL'))) return;
+  const to = normEmail_(row.email);
+  if (!validEmail_(to)) return;
+  const test = /^TEST-/.test(row.no), first = String(row.name).trim().split(/\s+/)[0] || 'there';
+  const btn = '<a href="' + REVIEW_URL + '" style="display:inline-block;background:#7a1f2b;color:#fff8ec;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px;font-size:16px">&#9733; Leave a Google review</a>';
+  MailApp.sendEmail({ to, replyTo: SHOP_EMAIL, name: 'Aurora Studios',
+    subject: (test ? 'TEST ' : '') + 'Thank you for your order ' + row.no + ', how did we do?',
+    htmlBody: brandEmail_(
+      '<p>Hi ' + esc_(first) + ',</p>' +
+      '<p>Thank you for ordering from Aurora Studios. ' + (sent ? 'Your parcel is on its way, and we hope you love your prints when they arrive.' : 'We hope you love your prints!') + '</p>' +
+      '<p>If you\'re happy with them, would you please leave us a quick review on Google? It only takes a minute, and it helps a small, handmade business like ours more than you know.</p>' +
+      '<div style="text-align:center;margin:20px 0 8px">' + btn + '</div>' +
+      '<p style="text-align:center;color:#e0a526;font-size:22px;letter-spacing:4px;margin:4px 0 14px">&#9733;&#9733;&#9733;&#9733;&#9733;</p>' +
+      '<p>Something not right? Please reply to this email or WhatsApp Michelle on 084 988 2977 first, and we\'ll make it right.</p>' +
+      '<p>With love,<br>Michelle<br>Aurora Studios</p>') });
+  const when = new Date().toISOString();
+  props_().setProperty('review_' + row.no, when);
+  if (reviewProps_) reviewProps_['review_' + row.no] = when;
 }

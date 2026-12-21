@@ -159,6 +159,9 @@ function orderPanel(no) {
   <label for="st">Status</label><select id="st" data-no="${esc(o.no)}">${STATUSES.concat(STATUSES.includes(s) ? [] : [s]).map(x => `<option ${x === s ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
   <div class="tick"><span>Paid in full</span><button class="toggle" data-paid="${esc(o.no)}" aria-pressed="${o.paid > 0}" aria-label="Paid in full"></button></div>
   <div class="tick"><span>Printed</span><button class="toggle" data-printed="${esc(o.no)}" aria-pressed="${o.printed}" aria-label="Printed"></button></div>
+  ${/(Collected|Sent)$/.test(s) ? `<div class="card" style="margin-top:14px"><h2 style="margin-top:0">Google review</h2>
+   <p class="${o.reviewSent ? 'done' : 'note'}">${o.reviewSent ? 'Review request emailed on ' + fdl(Date.parse(o.reviewSent)) + '.' : o.email ? 'No review request emailed yet.' : 'No email address on this order.'}</p>
+   <div class="acts"><a class="btn wa" href="${esc(d ? 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(reviewMsg(first)) : 'https://wa.me/?text=' + encodeURIComponent(reviewMsg(first)))}" target="_blank" rel="noopener">Ask on WhatsApp</a>${o.email ? `<button class="btn" data-review="${esc(o.no)}">${o.reviewSent ? 'Email it again' : 'Email review request'}</button>` : ''}</div></div>` : ''}
   <p class="note">Changes are saved straight into the Orders tab of the Sheet.</p>`;
 }
 async function loadFiles(no) {
@@ -235,6 +238,16 @@ function discPanel(i) {
   <div class="acts"><button class="btn main">${i != null ? 'Save changes' : 'Create code'}</button>${i != null ? '<button type="button" class="btn" data-deldisc>Delete code</button>' : ''}</div>
   ${i != null && c.used ? `<p class="note">Used ${c.used} times. Deleting it doesn't change orders that already used it.</p>` : ''}</form>`;
 }
+const REVIEW = 'https://g.page/r/Cel0gmwJ1sqhEBM/review';
+const reviewMsg = first => `Hi${first ? ' ' + first : ''}, thank you for your order from Aurora Studios! We hope you love it. If you have a minute, would you please leave us a Google review? It really helps our small business: ${REVIEW}`;
+function reviewCard() {
+  return `<h2>Ask for Google reviews</h2>
+  <p>Send this to happy customers after they collect or receive their order. Gang sheet customers get it by email automatically when you set an order to Collected or Sent.</p>
+  <p class="note" style="background:#fff;border:1px solid var(--line,#ead9b8);border-radius:10px;padding:10px">${esc(reviewMsg(''))}</p>
+  <div class="acts"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(reviewMsg(''))}" target="_blank" rel="noopener">Send on WhatsApp</a><button class="btn" data-copy="${esc(reviewMsg(''))}">Copy message</button><button class="btn" data-copy="${esc(REVIEW)}">Copy link</button></div>
+  <p style="margin-top:14px">Or let them scan this code (show it on your phone, or print it):</p>
+  <img src="/img/review-qr.png" alt="QR code for the Google review page" width="180" height="180" style="display:block;border-radius:8px">`;
+}
 const SHARE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-5px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
 function installCard() {
   const link = location.origin + '/shop/';
@@ -253,6 +266,7 @@ function moreView() {
   return `<div class="top"><div><h1>Prices and settings</h1><p>What customers see on the website and in the gang sheet builder. Prices save as soon as you change them.</p></div></div>
   <div class="card"><h2>UV DTF sheet prices</h2><table><tr><th>Sheet</th><th>Price (R)</th></tr>${D.sizes.map((s, i) => `<tr><td>${esc(s.name)}${s.show ? '' : ' <span class="note">(hidden)</span>'}</td><td><input type="number" min="0" data-size="${i}" value="${esc(s.price)}" aria-label="${esc(s.name)} price"></td></tr>`).join('')}</table></div>
   <div class="card" style="margin-top:14px"><h2>Delivery prices</h2><table><tr><th>Option</th><th>Price (R)</th></tr>${D.delivery.map((s, i) => `<tr><td>${esc(s.name)}</td><td><input type="number" min="0" data-del="${i}" value="${esc(s.price)}" aria-label="${esc(s.name)} price"></td></tr>`).join('')}</table><p class="note">0 = free. The UV DTF page says "PUDO from R…": tell Edwill if the cheapest PUDO price changes.</p></div>
+  <div class="card" style="margin-top:14px">${reviewCard()}</div>
   <div class="card" style="margin-top:14px">${groupsCard()}</div>
   <div class="card" style="margin-top:14px"><h2>Notice board on the main page</h2>
    <div class="tick"><span>Show the notice</span><button type="button" class="toggle" id="non" aria-pressed="${n.on}" aria-label="Show the notice"></button></div>
@@ -389,6 +403,10 @@ document.addEventListener('click', async e => {
     else if (ds.paid) {
       const on = t.getAttribute('aria-pressed') !== 'true'; busy('Saving…');
       const j = await api({ action: 'admin_order', no: ds.paid, paid: on }); upd(j.order); toast(on ? 'Marked paid: amount and date filled in' : 'Marked not paid');
+    }
+    else if (ds.review) {
+      busy('Sending…');
+      const j = await api({ action: 'admin_review', no: ds.review }); upd(j.order); toast('Review request emailed');
     }
     else if (ds.printed) {
       const on = t.getAttribute('aria-pressed') !== 'true'; busy('Saving…');
