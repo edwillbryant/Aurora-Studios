@@ -35,7 +35,7 @@
     <h1 class="script">Back to school</h1>
     <p class="lead">Tap a picture to see it bigger. When you know what you need, build your pack and Michelle will send you a quote.</p>
     <p class="mid"><a class="btn" data-order href="/back-to-school/">Build my pack</a></p>
-    <!-- To add an advert: put the picture in img/ (no phone number or order bar on it, about 1100 x 982) and copy one <article> below. -->
+    <!-- Michelle changes these in the shop app (Items > Back to school); the ones below only show if the Sheet can't be reached. -->
     <div class="prods ads">
       <article class="prod ad"><button type="button" class="adpic" aria-label="See the full picture: Name labels, your way"><img src="/back-to-school/products/img/labels-your-way.jpg" alt="Advert: custom UV DTF labels on a bottle, lunch box, pencil case, pens and books. No fixed pack size or set price." width="1100" height="982"></button>
         <h3>Name labels, your way</h3><p>Waterproof labels for lunch boxes, bottles, stationery and books. Tell us how many you need of each.</p><a class="btn" data-order href="/back-to-school/">Order</a></article>
@@ -63,13 +63,50 @@
 <script>
 (function () {
   var big = document.getElementById('big'), pic = big.querySelector('img');
-  document.querySelectorAll('.adpic').forEach(function (b) { b.onclick = function () { var i = b.querySelector('img'); pic.src = i.src; pic.alt = i.alt; big.showModal(); }; });
+  var box = document.querySelector('.ads'), WA = 'https://wa.me/27849882977?text=';
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest('.adpic'), i = b && b.querySelector('img');
+    if (i) { pic.src = i.src; pic.alt = i.alt; big.showModal(); }
+  });
   big.onclick = function () { big.close(); };
   // The test link and previews keep the order form in test mode.
   var g = window.AURORA_GANG || {}, test = g.PREVIEW || /[?&]test=1\b/.test(location.search);
-  if (test) document.querySelectorAll('[data-order]').forEach(function (a) { a.href += '?test=1'; });
-  // Keep the page out of Google while back to school is closed (switch in the shop app).
-  fetch(g.ORDER_API + '?action=school').then(function (r) { return r.json(); }).then(function (d) { if (!d.open) document.querySelector('meta[name=robots]').content = 'noindex'; }).catch(function () {});
+  function links() { if (test) document.querySelectorAll('[data-order]').forEach(function (a) { a.search = '?test=1'; }); }
+  links();
+  function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; }
+  // Michelle changes the adverts in the shop app (Items > Back to school). The ones written
+  // above stay when the Sheet can't be reached, and are what Google sees first.
+  var last = '';
+  function show(d) {
+    if (!d || !d.adverts) return;
+    var key = JSON.stringify(d.adverts);
+    if (key === last) return;
+    last = key; box.innerHTML = '';
+    d.adverts.forEach(function (it) {
+      var c = el('article', 'prod ad'), p, m;
+      if (it.video) { p = el('div', 'adpic'); m = el('video'); m.muted = m.loop = m.autoplay = m.playsInline = m.controls = true; if (it.photo) m.poster = it.photo; }
+      else { p = el('button', 'adpic'); p.type = 'button'; p.setAttribute('aria-label', 'See the full picture: ' + it.name); m = el('img'); m.alt = it.alt || it.name; }
+      m.src = it.video || it.photo; p.appendChild(m);
+      if (it.badge) p.appendChild(el('span', 'adbadge', it.badge));
+      c.appendChild(p); c.appendChild(el('h3', '', it.name));
+      if (it.desc) c.appendChild(el('p', '', it.desc));
+      if (it.price) c.appendChild(el('p', 'adprice', it.price));
+      var a = el('a', 'btn', it.wa ? 'Ask on WhatsApp' : 'Order');
+      if (it.wa) { a.href = WA + encodeURIComponent("Hi Aurora Studios, I'd like a quote for: " + it.name); a.target = '_blank'; a.rel = 'noopener'; }
+      else { a.href = '/back-to-school/'; a.setAttribute('data-order', ''); }
+      c.appendChild(a); box.appendChild(c);
+    });
+    links();
+  }
+  var KEY = 'aurora_items_v1';   // the same copy items.js keeps
+  try { show(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) {}
+  fetch(g.ORDER_API + '?action=items').then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || !d.ok) return;
+    show(d);
+    // Keep the page out of Google while back to school is closed (switch in the shop app).
+    if (!d.school) document.querySelector('meta[name=robots]').content = 'noindex';
+    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+  }).catch(function () {});
 })();
 </script>
 </body>

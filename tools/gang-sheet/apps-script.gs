@@ -993,9 +993,10 @@ function onOrdersEdit(e) {
    were on the website on 15 Dec 2026.
    ====================================================================== */
 const ITEMS_FOLDER = 'Aurora website items';
-const AREAS = ['main', 'sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf'];
+// school = an advert on /back-to-school/products/; school-wa = that advert's button opens WhatsApp instead of the order form.
+const AREAS = ['main', 'sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf', 'school', 'school-wa'];
 const IC = { id: 1, added: 2, name: 3, price: 4, desc: 5, areas: 6, show: 7, photo: 8, video: 9, alt: 10, badge: 11, photoId: 12, videoId: 13, groups: 14 };
-const ITEM_HEAD = ['ID', 'Added', 'Name', 'Price', 'Description', 'Show on (main, sublimation, laser, vinyl, 3d-printing, uv-dtf)', 'Show (yes/no)', 'Photo', 'Video', 'Photo description (for Google)', 'Label on the photo', 'Photo file (do not edit)', 'Video file (do not edit)', 'Groups (comma separated)'];
+const ITEM_HEAD = ['ID', 'Added', 'Name', 'Price', 'Description', 'Show on (main, sublimation, laser, vinyl, 3d-printing, uv-dtf, school)', 'Show (yes/no)', 'Photo', 'Video', 'Photo description (for Google)', 'Label on the photo', 'Photo file (do not edit)', 'Video file (do not edit)', 'Groups (comma separated)'];
 /* Groups: the buttons above the photos on a service page (e.g. Sublimation: Tumblers, Pet products ...).
    Each service's list is a Settings row "groups_<service>" (names split by |), changed in the shop app
    under More. An item belongs to one or more groups (Items tab, Groups column). A group with no
@@ -1041,6 +1042,29 @@ const ITEMS_SEED = [
   ["Wooden gift boxes", "Priced by size and design", "Cut and engraved boxes for teachers, book lovers and special occasions, ready to fill.", "main,laser", "/img/wooden-gift-box.jpg", "Laser-cut wooden gift box engraved Best Teacher Ever, filled with paper shred", ""],
   ["Personalised mugs", "From R50", "Fun, one-of-a-kind mugs with a pet, a photo, a name or a joke only they will get.", "main,sublimation", "/img/yorkie-mug.jpg", "White mug printed with a Yorkshire terrier bursting through a wall", ""]
 ];
+
+// The back to school adverts that were on the page on 22 Dec 2026. Added to the Items tab once,
+// the first time the shop app loads, so Michelle can change them there.
+const SCHOOL_ADS_SEED = [
+  ["Name labels, your way", "Waterproof labels for lunch boxes, bottles, stationery and books. Tell us how many you need of each.", "school", "https://aurorastudiosvaal.co.za/back-to-school/products/img/labels-your-way.jpg", "Advert: custom UV DTF labels on a bottle, lunch box, pencil case, pens and books. No fixed pack size or set price."],
+  ["3D printed bag tags", "A letter with the name across it, or just the name, in your colours.", "school", "https://aurorastudiosvaal.co.za/back-to-school/products/img/bag-tags.jpg", "Advert: custom bag tags with the names Annie, Gianna, Kristin and Liam"],
+  ["3D printed subject tags", "Keep each subject's books together in their own bag. Bags are not included.", "school", "https://aurorastudiosvaal.co.za/back-to-school/products/img/subject-tags.jpg", "Advert: subject tags Eng, Afr, Math, Wisk and Gesk on zip bags"],
+  ["Acrylic and wooden timetables", "Your child's own timetable. Acrylic is stronger than wood and waterproof.", "school", "https://aurorastudiosvaal.co.za/back-to-school/products/img/timetables.jpg", "Advert: school timetable tags in wood, clear acrylic and coloured acrylic"],
+  ["Classroom door signs", "A minimalist or colourful sign with the teacher's name.", "school, school-wa", "https://aurorastudiosvaal.co.za/back-to-school/products/img/door-signs.jpg", "Advert: personalised classroom door signs in a minimalist and a colourful style"],
+  ["Every child is unique", "Labels, tags or a mix of everything. We work with your needs and your budget.", "school", "https://aurorastudiosvaal.co.za/back-to-school/products/img/every-child-unique.jpg", "Advert: every child is unique, no one size fits it all, flexible options"]
+];
+function seedSchoolAds_() {
+  if (prop_('SCHOOL_ADS_SEEDED')) return;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (props_().getProperty('SCHOOL_ADS_SEEDED')) return;
+    const sh = itemsTab_(), now = Date.now();
+    SCHOOL_ADS_SEED.forEach((x, i) => sh.appendRow([Utilities.getUuid().slice(0, 8), new Date(now - i * 60000), x[0], '', x[1], x[2], 'yes', x[3], '', x[4], '', '', '', '']));
+    props_().setProperty('SCHOOL_ADS_SEEDED', 'yes');
+    clearItemsCache_();
+  } finally { lock.releaseLock(); }
+}
 
 function isAdmin_(email) {
   email = normEmail_(email);
@@ -1090,9 +1114,14 @@ function publicItems_() {
   const hit = cache.get('items_v1');
   if (hit) return JSON.parse(hit);
   const settings = config_().settings;
-  const items = readItems_().filter(x => x.show && x.areas.length).sort((a, b) => b.added - a.added)
+  const shown = readItems_().filter(x => x.show && x.areas.length).sort((a, b) => b.added - a.added);
+  const isAd = a => a === 'school' || a === 'school-wa';
+  // Adverts have their own list, so they never land in the gallery or on a service page.
+  const adverts = prop_('SCHOOL_ADS_SEEDED') ? shown.filter(x => x.areas.some(isAd))
+    .map(x => ({ id: x.id, name: x.name, price: x.price, desc: x.desc, photo: x.photo, video: x.video, alt: x.alt, badge: x.badge, wa: x.areas.indexOf('school-wa') >= 0 })) : null;
+  const items = shown.map(x => Object.assign(x, { areas: x.areas.filter(a => !isAd(a)) })).filter(x => x.areas.length)
     .map(x => ({ id: x.id, name: x.name, price: x.price, desc: x.desc, areas: x.areas, groups: x.groups, photo: x.photo, video: x.video, alt: x.alt, badge: x.badge, added: x.added }));
-  const out = { ok: true, items, groups: groupsOf_(settings), notice: noticeOf_(settings), school: schoolSettings_().open };
+  const out = { ok: true, items, adverts, groups: groupsOf_(settings), notice: noticeOf_(settings), school: schoolSettings_().open };
   try { cache.put('items_v1', JSON.stringify(out), 600); } catch (err) {}
   return out;
 }
@@ -1128,6 +1157,7 @@ function admin_(o, me) {
 }
 
 function adminLoad_(me) {
+  seedSchoolAds_();
   const cfg = config_(), ss = ss_();
   return { ok: true, me: { email: me.email, name: me.name }, orders: adminOrders_(), items: adminItems_(), discounts: adminDiscounts_(),
     sizes: ss.getSheetByName('Sizes').getDataRange().getValues().slice(1).filter(r => r[0] !== '').map(r => ({ name: String(r[0]), w: Number(r[1]) || 0, h: Number(r[2]) || 0, price: Number(r[3]) || 0, show: !/^no$/i.test(String(r[4]).trim()) })),
@@ -1228,7 +1258,7 @@ function saveItem_(o) {
   const it = o.item || {}, sh = itemsTab_();
   const name = String(it.name || '').trim().slice(0, 80);
   if (!name) return { ok: false, error: 'Please give the item a name.' };
-  const areas = (it.areas || []).filter(a => AREAS.indexOf(a) >= 0);
+  const areas = (it.areas || []).filter(a => AREAS.indexOf(a) >= 0 && (a !== 'school-wa' || it.areas.indexOf('school') >= 0));
   if (!areas.length) return { ok: false, error: 'Tick at least one place to show it.' };
   const list = readItems_();
   let cur = it.id ? list.find(x => x.id === String(it.id)) : null;
