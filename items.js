@@ -174,7 +174,12 @@
     if (school) {
       var test = /[?&]test=1\b/.test(location.search) || (window.AURORA_GANG && AURORA_GANG.PREVIEW);
       school.hidden = !d.school && !test;
-      if (test) [].forEach.call(school.querySelectorAll('a'), function (x) { x.href = '/back-to-school/?test=1'; });
+      var badge = document.getElementById('school-badge'), row = document.querySelector('.services'), mine = row && row.querySelector('.svc-school');
+      if (badge && row && !school.hidden && !mine) {
+        mine = document.importNode(badge.content, true).querySelector('.svc'); mine.classList.add('svc-school'); row.appendChild(mine);
+      } else if (mine && school.hidden) mine.remove();
+      if (row) row.classList.toggle('six', !school.hidden);
+      if (test) [].forEach.call(document.querySelectorAll('#school a, .svc-school a'), function (x) { x.search = '?test=1'; });
     }
     gallery(d);
   }

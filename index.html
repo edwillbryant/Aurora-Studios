@@ -445,6 +445,7 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 @media (min-width:760px){.school{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:2rem}}
 .school img{width:100%;height:auto;border:8px solid #fbf5e8;box-shadow:0 4px 12px rgba(0,0,0,.3)}
 .school ul{margin:.6rem 0 1.2rem;padding-left:1.2rem}
+.school-more{margin:.8rem 0 0}
 .promo-strip b{color:#ffe296}
 .promo-strip:hover{background:var(--wine-deep)}
 .uvp{display:grid;gap:1.6rem;grid-template-columns:minmax(0,1fr);max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
@@ -516,6 +517,7 @@ header .wrap{position:relative;z-index:1}
 .hero-mock .mock-btn svg{width:1.3em;height:1.3em}
 .services{align-items:stretch}
 .svc>.svc-btn{margin-top:auto}
+@media (min-width:901px){.services.six{grid-template-columns:repeat(6,1fr);gap:1rem}.services.six .medal{width:clamp(130px,14.5vw,166px);height:auto;aspect-ratio:1}}
 .svc-btn.soon{background:var(--wine);color:#fff3e3;cursor:default;font-style:italic}
 @media (min-width:901px) and (max-width:1100px){.medal{width:150px;height:150px}}
 @media (max-width:900px){.svc:last-child:nth-child(odd){grid-column:1/-1}}
@@ -619,6 +621,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <p>Keep your child's things together with their own name on everything:</p>
           <ul><li>Waterproof name labels for stationery, books, lunch boxes and bottles</li><li>3D printed bag and subject tags</li><li>Acrylic or wooden timetables</li></ul>
           <a class="btn" href="/back-to-school/">Build my pack and get a quote</a>
+          <p class="school-more"><a href="/back-to-school/products/">See everything we make for school &rarr;</a></p>
         </div>
       </div>
     </div>
@@ -677,6 +680,14 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
           <a class="svc-btn" href="/uv-dtf-printing/">See more &rarr;</a>
         </div>
       </div>
+      <!-- items.js adds this badge while the back to school page is open -->
+      <template id="school-badge">
+        <div class="svc">
+          <a class="medal-link" href="/back-to-school/products/" aria-label="See Back to school labels, tags and signs"><div class="medal"><img loading="lazy" decoding="async" src="/img/badge-back-to-school.png" alt="" width="240" height="240"></div></a>
+          <h3>Back to school</h3><p>Name labels, bag and subject tags, timetables and door signs.</p>
+          <a class="svc-btn" href="/back-to-school/products/">See more &rarr;</a>
+        </div>
+      </template>
     </div>
   </section>
 
