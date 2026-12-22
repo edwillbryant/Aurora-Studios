@@ -21,7 +21,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .paper{background:var(--parch);border-radius:6px;padding:22px;box-shadow:0 6px 16px rgba(0,0,0,.4)}
 .prods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .prod{background:#fbf5e8;padding:9px 9px 14px;box-shadow:0 8px 18px rgba(0,0,0,.4)}
-.prod img{width:100%;aspect-ratio:16/10;object-fit:cover}.prod img[src*=bottle]{object-fit:contain;background:#7fc4ee}.prod h3{font:400 32px/1.05 var(--script);margin:10px 4px 4px}.prod p{margin:0 4px;font-size:15px;color:var(--soft)}
+.prod img{width:100%;aspect-ratio:16/10;object-fit:cover}.prod img[src*=bottle]{object-fit:contain;background:#7fc4ee}.prod h3{font-size:20px;margin:10px 4px 2px}.prod p{margin:0 4px;font-size:15px;color:var(--soft)}
 .care{margin-top:22px}
 .cols{max-width:820px;margin:0 auto}
 .steps,#kid{display:grid;gap:18px}
