@@ -19,6 +19,7 @@ let token = ''; try { token = localStorage.getItem(KEY) || ''; } catch (e) {}
 let D = null;                 // everything from admin_load
 let tab = 'home', filter = 'Open', search = '', icat = 'all', igrp = '', garea = 'sublimation', gdraft = null, showTest = false, installed = false, dev = '';
 const School = window.SchoolScreen;   // school.js: back to school quotes
+const Costing = window.CostingScreen; // costing.js: what a sheet costs and paying off the printer
 let deferredInstall = null;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -85,7 +86,7 @@ async function load(first) {
     if (token && !D) $('#main').innerHTML = `<div class="err">Could not load: ${esc(e.message)}</div><button class="btn" data-reload>Try again</button>`;
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && D && token && !$('#sheet').classList.contains('open') && !$('#sqz').open && !School.busy()) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D && token && !$('#sheet').classList.contains('open') && !$('#sqz').open && !School.busy() && !Costing.busy()) load(); });
 
 const isTest = o => /^TEST-/.test(o.no) || /^TEST/.test(o.status);
 const plain = s => String(s || '').replace(/^TEST\s*/, '').replace(/^\(ignore\)$/, 'New');
@@ -99,17 +100,17 @@ const needs = {
   Ready: o => st(o) === 'Ready'
 };
 const STATUSES = ['New', 'Waiting for EFT', 'Paid', 'Ready', 'Collected', 'Sent', 'Cancelled'];
-const AREAS = { main: 'Main page', sublimation: 'Sublimation', laser: 'Laser', vinyl: 'Vinyl', '3d-printing': '3D printing', 'uv-dtf': 'UV DTF' };
+const AREAS = { main: 'Main page', sublimation: 'Sublimation', laser: 'Laser', vinyl: 'Vinyl', '3d-printing': '3D printing', 'uv-dtf': 'UV DTF', school: 'Back to school' };
 const GAREAS = ['sublimation', 'laser', 'vinyl', '3d-printing', 'uv-dtf'];
 const groupsFor = a => (D.groups && D.groups[a]) || [];
 const media = u => u;   // site photos (/img/...) or Drive links
 
 /* ---------------- screens ---------------- */
-const ICONS = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', orders: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>', school: '<path d="M12 4L2 9l10 5 10-5z"/><path d="M6 11.5V17c3.5 2.6 8.5 2.6 12 0v-5.5M22 9v6"/>', items: '<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>', disc: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>' };
-const TABS = [['home', 'Today'], ['orders', 'Orders'], ['school', 'School'], ['items', 'Items'], ['disc', 'Discounts'], ['more', 'More']];
+const ICONS = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', orders: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>', school: '<path d="M12 4L2 9l10 5 10-5z"/><path d="M6 11.5V17c3.5 2.6 8.5 2.6 12 0v-5.5M22 9v6"/>', items: '<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>', disc: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/>', cost: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>' };
+const TABS = [['home', 'Today'], ['orders', 'Orders'], ['school', 'School'], ['items', 'Items'], ['disc', 'Discounts'], ['cost', 'Costing'], ['more', 'More']];
 function nav() {
   const open = D ? D.orders.filter(o => !isTest(o) && !DONE.test(st(o))).length : 0, count = { orders: open, school: School.newCount() };
-  $('#nav').innerHTML = `<div class="brand"><img src="/shop/icon-192.png" alt=""><b>Aurora</b></div>` + TABS.filter(([k]) => k !== 'school' || (D && D.school)).map(([k, t]) =>
+  $('#nav').innerHTML = `<div class="brand"><img src="/shop/icon-192.png" alt=""><b>Aurora</b></div>` + TABS.filter(([k]) => (k !== 'school' || (D && D.school)) && (k !== 'cost' || (D && D.costing))).map(([k, t]) =>
     `<button data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-current="${tab === k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${t}${count[k] ? `<span class="n">${count[k]}</span>` : ''}</button>`).join('') +
     `<div class="who">Signed in as<br>${esc(D ? D.me.email : '')}</div>`;
 }
@@ -122,7 +123,8 @@ function home() {
   const thisMonth = real.filter(o => o.paid > 0 && o.paidAt && new Date(o.paidAt).getMonth() === now.getMonth() && new Date(o.paidAt).getFullYear() === now.getFullYear());
   const n = k => real.filter(needs[k]).length;
   const todo = real.filter(o => needs.New(o) || needs.Waiting(o) || needs.Print(o) || needs.Ready(o));
-  const first = (D.me.name || 'Michelle').split(' ')[0];
+  const first = (D.me.name || 'Michelle').split(' ')[0], m = Costing.monthSums(thisMonth), mon = now.toLocaleDateString('en-ZA', { month: 'long' });
+  const c0 = v => R(Math.round(v)).replace('R-', '-R');
   return `<div class="top"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(first)}</h1><p>${now.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><div class="acts"><button class="refresh" data-reload>Refresh</button><button class="btn main" data-additem>+ Add an item</button></div></div>
   ${installed ? '' : `<div class="card banner"><img src="/shop/icon-192.png" alt=""><div><b>Put Aurora on your home screen</b><br><span>Open it like any other app.</span></div><button class="btn main" data-install>Install</button><button class="x" data-hidebanner aria-label="Hide">×</button></div>`}
   <div class="grid4">
@@ -131,7 +133,9 @@ function home() {
    <button class="stat s-print" data-f="Print"><b>${n('Print')}</b><span>Paid, to print</span></button>
    <button class="stat s-ready" data-f="Ready"><b>${n('Ready')}</b><span>Ready to collect or send</span></button>
   </div>
-  <div class="card money"><div><b>${R(thisMonth.reduce((a, o) => a + o.paid, 0))}</b><span>Paid in ${now.toLocaleDateString('en-ZA', { month: 'long' })}</span></div><div><b>${thisMonth.length}</b><span>Paid orders this month</span></div><div><b>${R(real.filter(needs.Waiting).reduce((a, o) => a + o.due, 0))}</b><span>Waiting for EFT</span></div><div><b>${D.items.filter(i => i.show).length}</b><span>Items on the website</span></div></div>
+  ${m ? `<div class="card" style="margin-top:16px"><div class="money" style="margin:0"><div><b>${c0(m.gross)}</b><span>Gross in ${mon} (paid by customers)</span></div><div><b${m.net < 0 ? '' : ' style="color:var(--holly)"'}>${c0(m.net)}</b><span>Net in ${mon} (after costs)</span></div></div>
+   <p class="note" style="margin:12px 0 0">Net is gross less ${m.ship ? c0(m.ship) + ' delivery, ' : ''}${c0(m.print)} printing and ${c0(m.run)} running costs for the whole month.${m.unknown ? ` The print cost of ${m.unknown} order${m.unknown === 1 ? ' is' : 's are'} not known.` : ''} Only gang sheet orders are counted. <button type="button" class="co-link" data-tab="cost">See the costs</button></p></div>` : ''}
+  <div class="card money">${m ? '' : `<div><b>${R(thisMonth.reduce((a, o) => a + o.paid, 0))}</b><span>Paid in ${mon}</span></div>`}<div><b>${thisMonth.length}</b><span>Paid orders this month</span></div><div><b>${R(real.filter(needs.Waiting).reduce((a, o) => a + o.due, 0))}</b><span>Waiting for EFT</span></div><div><b>${D.items.filter(i => i.show).length}</b><span>Items on the website</span></div></div>
   ${School.newCount() ? `<p><button type="button" class="btn main" data-tab="school">${School.newCount()} new school quote${School.newCount() === 1 ? '' : 's'} to price</button></p>` : ''}
   <h2>Needs you</h2><div class="list">${todo.map(row).join('') || '<p class="empty">Nothing waiting. Well done!</p>'}</div>`;
 }
@@ -148,7 +152,7 @@ function ordersView() {
 }
 function orderPanel(no) {
   const o = D.orders.find(x => x.no === no); if (!o) return '';
-  const s = st(o), first = String(o.name).trim().split(/\s+/)[0];
+  const s = st(o), first = String(o.name).trim().split(/\s+/)[0], cost = Costing.orderCost(o);
   const d = String(o.phone).replace(/\D/g, ''), wa = 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(`Hi ${first}, this is Aurora Studios about your order ${o.no}. `);
   return `<div class="hd"><div><h2 style="margin:0">${esc(o.name)}</h2><div style="color:var(--soft)">${esc(o.no)} · ${fdl(o.date)}</div></div><button class="x" data-close aria-label="Close">×</button></div>
   ${isTest(o) ? '<p class="err">Test order: do not print.</p>' : ''}
@@ -158,6 +162,7 @@ function orderPanel(no) {
   ${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}
   <dt>Total</dt><dd>${R(o.total)}${o.ship ? ` (incl. ${R(o.ship)} delivery)` : ''}</dd>${o.disc ? `<dt>Discount</dt><dd>−${R(o.disc)} (${esc(o.code)})</dd>` : ''}<dt>To pay</dt><dd><b>${R(o.due)}</b>${o.method ? ' · ' + esc(o.method) : ''}</dd>
   ${o.paid ? `<dt>Paid</dt><dd class="done">${R(o.paid)}${o.paidAt ? ' on ' + fdl(o.paidAt) : ''}</dd>` : ''}</dl>
+  ${cost ? `<dl class="kv"><dt>Your cost</dt><dd>${cost.text}<br><span class="note">Before other costs, your time and running costs. Delivery is not counted.</span></dd></dl>` : ''}
   <label for="st">Status</label><select id="st" data-no="${esc(o.no)}">${STATUSES.concat(STATUSES.includes(s) ? [] : [s]).map(x => `<option ${x === s ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
   <div class="tick"><span>Paid in full</span><button class="toggle" data-paid="${esc(o.no)}" aria-pressed="${o.paid > 0}" aria-label="Paid in full"></button></div>
   <div class="tick"><span>Printed</span><button class="toggle" data-printed="${esc(o.no)}" aria-pressed="${o.printed}" aria-label="Printed"></button></div>
@@ -188,12 +193,13 @@ function itemsView() {
   <div class="filters"><button data-icat="all" class="${icat === 'all' ? 'on' : ''}">All (${D.items.length})</button>${Object.entries(AREAS).map(([k, v]) => `<button data-icat="${k}" class="${icat === k ? 'on' : ''}">${v} (${D.items.filter(i => i.areas.includes(k)).length})</button>`).join('')}</div>
   ${gs.length ? `<div class="filters sub"><button data-igrp="" class="${!igrp ? 'on' : ''}">All ${esc(AREAS[icat])} (${inCat.length})</button>${gs.map(g => `<button data-igrp="${esc(g)}" class="${igrp === g ? 'on' : ''}">${esc(g)} (${inCat.filter(i => (i.groups || []).includes(g)).length})</button>`).join('')}${unsorted.length ? `<button data-igrp="-" class="${igrp === '-' ? 'on' : ''}">Not in a group (${unsorted.length})</button>` : ''}</div>` : ''}
   ${ticked > 12 ? `<p class="card" style="padding:10px 14px">${ticked} items are ticked for the main page. Only the 12 newest show there; the rest still show on their category pages.</p>` : ''}
-  <div class="gifts"><button class="addtile" data-additem><b>+</b>Add an item</button>${list.map(i => `<button class="gift ${i.show ? '' : 'off'}" data-item="${esc(i.id)}">${thumb(i)}<span class="tag">${!i.show ? 'Hidden' : top.has(i.id) ? 'Main page' : i.areas.includes('main') ? 'Main page (full)' : esc(AREAS[i.areas[0]] || '')}</span><div><div>${esc(i.name)}</div><div class="p">${esc(i.price)}</div><div class="m">${i.areas.filter(a => a !== 'main').map(a => AREAS[a]).join(', ')}${(i.groups || []).length ? ' · ' + (i.groups || []).map(esc).join(', ') : ''}</div></div></button>`).join('')}</div>
+  <div class="gifts"><button class="addtile" data-additem><b>+</b>Add an item</button>${list.map(i => `<button class="gift ${i.show ? '' : 'off'}" data-item="${esc(i.id)}">${thumb(i)}<span class="tag">${!i.show ? 'Hidden' : top.has(i.id) ? 'Main page' : i.areas.includes('main') ? 'Main page (full)' : esc(AREAS[i.areas[0]] || '')}</span><div><div>${esc(i.name)}</div><div class="p">${esc(i.price)}</div><div class="m">${i.areas.filter(a => a !== 'main' && AREAS[a]).map(a => AREAS[a]).join(', ')}${(i.groups || []).length ? ' · ' + (i.groups || []).map(esc).join(', ') : ''}</div></div></button>`).join('')}</div>
+  ${icat === 'school' ? '<p class="note">These are the adverts on the Back to school page, newest first. The page shows an Order button under each one, so leave phone numbers off the pictures.</p>' : ''}
   ${gs.length ? '' : GAREAS.includes(icat) ? `<p class="note">No groups for ${esc(AREAS[icat])} yet. Add them under More, then tap an item to put it in a group.</p>` : ''}`;
 }
 let pick = null;   // { kind: 'image'|'video', file, url }
 function itemPanel(id) {
-  const i = D.items.find(x => x.id === id) || { id: '', name: '', price: '', areas: GAREAS.includes(icat) ? ['main', icat] : ['main'], groups: igrp && igrp !== '-' ? [igrp] : [], desc: '', show: true, badge: '' };
+  const i = D.items.find(x => x.id === id) || { id: '', name: '', price: '', areas: icat === 'school' ? ['school'] : GAREAS.includes(icat) ? ['main', icat] : ['main'], groups: igrp && igrp !== '-' ? [igrp] : [], desc: '', show: true, badge: '' };
   pick = null;
   return `<form id="gf" data-id="${esc(i.id)}"><div class="hd"><h2 style="margin:0">${i.id ? 'Edit item' : 'Add an item'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
   <label class="photo" for="gp" id="gpv">${i.video ? `<video src="${esc(media(i.video))}" poster="${esc(media(i.photo))}" muted playsinline loop autoplay></video>` : i.photo ? `<img src="${esc(media(i.photo))}" alt="">` : 'Tap to take or choose a photo or a short video'}</label><input type="file" id="gp" accept="image/*,video/*" hidden>
@@ -213,6 +219,7 @@ function itemPanel(id) {
 function groupPick(areas, chosen) {
   const parts = areas.filter(a => groupsFor(a).length).map(a => `<label>${esc(AREAS[a])} group (tick one or more)</label><div class="areas">${groupsFor(a).map(g =>
     `<label><input type="checkbox" name="grp" value="${esc(g)}" ${chosen.includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('')}</div>`);
+  if (areas.includes('school')) parts.push(`<label>Back to school advert</label><div class="areas"><label><input type="checkbox" name="area" value="school-wa" ${areas.includes('school-wa') ? 'checked' : ''}>Not on the order form: the button opens WhatsApp</label></div>`);
   return parts.join('');
 }
 function discText(c) {
@@ -266,6 +273,7 @@ function installCard() {
 function moreView() {
   const n = D.notice;
   return `<div class="top"><div><h1>Prices and settings</h1><p>What customers see on the website and in the gang sheet builder. Prices save as soon as you change them.</p></div></div>
+  ${D.costing ? '<div class="card" style="margin-bottom:14px"><h2>Costing calculator</h2><p style="margin-top:0">See what each gang sheet costs you, what you keep, and how many pay off the printer. Only you see this.</p><button type="button" class="btn main" data-tab="cost">Open the calculator</button></div>' : ''}
   <div class="card"><h2>UV DTF sheet prices</h2><table><tr><th>Sheet</th><th>Price (R)</th></tr>${D.sizes.map((s, i) => `<tr><td>${esc(s.name)}${s.show ? '' : ' <span class="note">(hidden)</span>'}</td><td><input type="number" min="0" data-size="${i}" value="${esc(s.price)}" aria-label="${esc(s.name)} price"></td></tr>`).join('')}</table></div>
   <div class="card" style="margin-top:14px"><h2>Delivery prices</h2><table><tr><th>Option</th><th>Price (R)</th></tr>${D.delivery.map((s, i) => `<tr><td>${esc(s.name)}</td><td><input type="number" min="0" data-del="${i}" value="${esc(s.price)}" aria-label="${esc(s.name)} price"></td></tr>`).join('')}</table><p class="note">0 = free. The UV DTF page says "PUDO from R…": tell Edwill if the cheapest PUDO price changes.</p></div>
   <div class="card" style="margin-top:14px">${reviewCard()}</div>
@@ -303,10 +311,11 @@ function pwPanel(first) {
 }
 function render() {
   if (!D) return;
-  if (tab === 'school' && !D.school) tab = 'home';
+  if ((tab === 'school' && !D.school) || (tab === 'cost' && !D.costing)) tab = 'home';
   nav();
-  $('#main').innerHTML = { home, orders: ordersView, school: School.view, items: itemsView, disc: discView, more: moreView }[tab]();
+  $('#main').innerHTML = { home, orders: ordersView, school: School.view, items: itemsView, disc: discView, cost: Costing.view, more: moreView }[tab]();
   if (tab === 'school') School.after();
+  if (tab === 'cost') Costing.after();
   const q = $('#q');
   if (q) q.oninput = () => { search = q.value; const p = q.selectionStart; render(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
 }
@@ -514,8 +523,8 @@ document.addEventListener('submit', async e => {
       if ($('#novid') && $('#novid').checked && !(pick && pick.kind === 'video')) o.removeVideo = true;
       busy(o.video ? 'Uploading the video…' : 'Saving…');
       const j = await api(o);
-      D.items = j.items; close(); icat = 'all'; go('items');
-      toast(id ? 'Saved. The website shows it within a few minutes.' : areas.includes('main') ? 'Added. It is now first on the main page.' : 'Added to ' + areas.map(a => AREAS[a]).join(', '));
+      D.items = j.items; close(); icat = areas.includes('school') ? 'school' : 'all'; igrp = ''; go('items');
+      toast(id ? 'Saved. The website shows it within a few minutes.' : areas.includes('main') ? 'Added. It is now first on the main page.' : 'Added to ' + areas.filter(a => AREAS[a]).map(a => AREAS[a]).join(', '));
     } catch (err) { toast(err.message); } finally { pickBusy = false; busy(''); }
   }
   if (f.id === 'pf') {
@@ -540,7 +549,7 @@ $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' && !pic
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pickBusy) close(); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/shop/sw.js', { scope: '/shop/' }).catch(() => {});
-window.AuroraShop = { get D() { return D; }, api, toast, busy, render };   // for school.js
+window.AuroraShop = { get D() { return D; }, api, toast, busy, render };   // for school.js and costing.js
 if (location.hash === '#school') tab = 'school';   // the link in the quote email
 if (token) load(true); else showLogin();
 })();
