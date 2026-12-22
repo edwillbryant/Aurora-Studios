@@ -71,7 +71,7 @@ input:not([type=checkbox]),select,textarea{display:block;width:100%;margin-top:4
 .foot{padding-block:30px 40px;text-align:center;color:var(--parch)}.foot img{margin:0 auto 10px}.foot p{margin:4px 0}.btn:disabled{opacity:.6;cursor:default}
 /* Adverts page (/back-to-school/products/) */
 .lead{color:var(--parch);text-align:center;max-width:56ch;margin:0 auto;font-size:18px;text-shadow:0 1px 4px rgba(0,0,0,.8)}.mid{text-align:center;margin:22px 0}
-.ad{display:flex;flex-direction:column}.ad img{height:auto;aspect-ratio:1100/982;object-fit:contain}.ad .btn{margin:auto 4px 0;font-size:17px;min-height:44px}.ad p{margin-bottom:12px}.adpic{border:0;padding:0;background:none;cursor:zoom-in}
+.ad{display:flex;flex-direction:column}.ad img,.ad video{display:block;width:100%;height:auto;aspect-ratio:1100/982;object-fit:contain}.adpic{position:relative;display:block;width:100%}.adbadge{position:absolute;left:8px;top:8px;background:var(--wine);color:#fff;padding:3px 10px;border-radius:4px;font-size:14px}.ad .adprice{color:var(--wine);font-weight:700}.ad .btn{margin:auto 4px 0;font-size:17px;min-height:44px}.ad p{margin-bottom:12px}.adpic{border:0;padding:0;background:none;cursor:zoom-in}
 .ads .ad:last-child:nth-child(3n+1){grid-column:2}
 #big{border:0;padding:0;background:none;max-width:none;max-height:none;margin:auto}#big::backdrop{background:rgba(20,10,4,.85)}#big img{width:min(94vw,94vh);height:auto;border-radius:8px;cursor:zoom-out}.bigx{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:50%;background:var(--wine);color:#fff;font-size:24px}
 @media(max-width:960px){.ads .ad:last-child:nth-child(odd){grid-column:1/-1;width:calc(50% - 6px);justify-self:center}}
