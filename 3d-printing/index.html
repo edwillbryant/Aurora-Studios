@@ -486,6 +486,10 @@ body.cat-mode header.wood,body.cat-mode main>section:not(.cat-page):not(#order){
 header.wood{padding-bottom:clamp(140px,15vw,200px)}
 header.wood::after{bottom:0;z-index:0}
 header .wrap{position:relative;z-index:1}
+/* Back to school sits right under the top picture, where the notice board normally hangs */
+.school-wrap{position:relative;z-index:2;margin-top:clamp(-170px,-13vw,-80px);padding-bottom:2rem}
+.school-wrap[hidden],body.cat-mode .school-wrap{display:none}
+.school-wrap:not([hidden])+.notice-wrap{margin-top:0}
 .hero-mock{border:0;border-radius:0;box-shadow:none;overflow:visible;container-type:inline-size;width:min(100%,640px);-webkit-mask-image:linear-gradient(to right,transparent,#000 6%,#000 97%,transparent),linear-gradient(to bottom,transparent,#000 7%,#000 97%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 6%,#000 97%,transparent),linear-gradient(to bottom,transparent,#000 7%,#000 97%,transparent);mask-composite:intersect}
 .hero-mock img{aspect-ratio:801/768}
 .hero-mock .mock-btn{position:absolute;left:51.8%;top:85.6%;transform:translate(-50%,-50%) rotate(-.5deg);font-size:2.3cqw;padding:.75em 1.5em;white-space:nowrap;margin:0}
