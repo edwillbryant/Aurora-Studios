@@ -123,7 +123,8 @@ function home() {
   const thisMonth = real.filter(o => o.paid > 0 && o.paidAt && new Date(o.paidAt).getMonth() === now.getMonth() && new Date(o.paidAt).getFullYear() === now.getFullYear());
   const n = k => real.filter(needs[k]).length;
   const todo = real.filter(o => needs.New(o) || needs.Waiting(o) || needs.Print(o) || needs.Ready(o));
-  const first = (D.me.name || 'Michelle').split(' ')[0];
+  const first = (D.me.name || 'Michelle').split(' ')[0], m = Costing.monthSums(thisMonth), mon = now.toLocaleDateString('en-ZA', { month: 'long' });
+  const c0 = v => R(Math.round(v)).replace('R-', '-R');
   return `<div class="top"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(first)}</h1><p>${now.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><div class="acts"><button class="refresh" data-reload>Refresh</button><button class="btn main" data-additem>+ Add an item</button></div></div>
   ${installed ? '' : `<div class="card banner"><img src="/shop/icon-192.png" alt=""><div><b>Put Aurora on your home screen</b><br><span>Open it like any other app.</span></div><button class="btn main" data-install>Install</button><button class="x" data-hidebanner aria-label="Hide">×</button></div>`}
   <div class="grid4">
@@ -132,7 +133,9 @@ function home() {
    <button class="stat s-print" data-f="Print"><b>${n('Print')}</b><span>Paid, to print</span></button>
    <button class="stat s-ready" data-f="Ready"><b>${n('Ready')}</b><span>Ready to collect or send</span></button>
   </div>
-  <div class="card money"><div><b>${R(thisMonth.reduce((a, o) => a + o.paid, 0))}</b><span>Paid in ${now.toLocaleDateString('en-ZA', { month: 'long' })}</span></div><div><b>${thisMonth.length}</b><span>Paid orders this month</span></div><div><b>${R(real.filter(needs.Waiting).reduce((a, o) => a + o.due, 0))}</b><span>Waiting for EFT</span></div><div><b>${D.items.filter(i => i.show).length}</b><span>Items on the website</span></div></div>
+  ${m ? `<div class="card" style="margin-top:16px"><div class="money" style="margin:0"><div><b>${c0(m.gross)}</b><span>Gross in ${mon} (paid by customers)</span></div><div><b${m.net < 0 ? '' : ' style="color:var(--holly)"'}>${c0(m.net)}</b><span>Net in ${mon} (after costs)</span></div></div>
+   <p class="note" style="margin:12px 0 0">Net is gross less ${m.ship ? c0(m.ship) + ' delivery, ' : ''}${c0(m.print)} printing and ${c0(m.run)} running costs for the whole month.${m.unknown ? ` The print cost of ${m.unknown} order${m.unknown === 1 ? ' is' : 's are'} not known.` : ''} Only gang sheet orders are counted. <button type="button" class="co-link" data-tab="cost">See the costs</button></p></div>` : ''}
+  <div class="card money">${m ? '' : `<div><b>${R(thisMonth.reduce((a, o) => a + o.paid, 0))}</b><span>Paid in ${mon}</span></div>`}<div><b>${thisMonth.length}</b><span>Paid orders this month</span></div><div><b>${R(real.filter(needs.Waiting).reduce((a, o) => a + o.due, 0))}</b><span>Waiting for EFT</span></div><div><b>${D.items.filter(i => i.show).length}</b><span>Items on the website</span></div></div>
   ${School.newCount() ? `<p><button type="button" class="btn main" data-tab="school">${School.newCount()} new school quote${School.newCount() === 1 ? '' : 's'} to price</button></p>` : ''}
   <h2>Needs you</h2><div class="list">${todo.map(row).join('') || '<p class="empty">Nothing waiting. Well done!</p>'}</div>`;
 }

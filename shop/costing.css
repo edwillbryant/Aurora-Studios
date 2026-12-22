@@ -32,3 +32,4 @@
 .co-job{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.co-job label{margin:0;display:grid;gap:4px;align-content:end}.co-in input::placeholder{color:var(--soft);opacity:.8;font-size:14px}
 .co-sum{margin:14px 0 0}.co-sum div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.co-sum dd{margin:0;text-align:right;white-space:nowrap}.co-sum small{font-size:14px;font-weight:400;color:var(--soft)}
 .co-sum .b{font-weight:600}.co-sum .big{font-size:22px;font-weight:600;border:0}.co-sum .keep{color:var(--holly)}.co-sum .loss{color:var(--wine)}
+.co-link{border:0;background:none;padding:0;color:var(--wine);text-decoration:underline}

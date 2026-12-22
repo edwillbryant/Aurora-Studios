@@ -99,6 +99,14 @@ function orderCost(o) {
   return { cost, profit, text: `${rand(cost, 2)} to print, ${profit < 0 ? 'loss' : 'profit'} ${rand(Math.abs(profit), 2)}` };
 }
 
+/* Gross and net of the paid orders of one month. Net = gross less delivery, printing and the running costs of the whole month. */
+function monthSums(orders) {
+  if (!data() || !num(S().film_p)) return null;
+  const gross = orders.reduce((t, o) => t + o.paid, 0), ship = orders.reduce((t, o) => t + o.ship, 0), run = costs(S()).fix;
+  const each = orders.map(orderCost), print = each.reduce((t, x) => t + (x ? x.cost : 0), 0);
+  return { gross, ship, print, run, net: gross - ship - print - run, unknown: each.filter(x => !x).length };
+}
+
 const tag = x => `<span class="co-src ${x}">${x === 'q' ? 'quote' : 'estimate'}</span>`;
 const inp = (k, name, unit = '', pre = '') => `<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-co="${k}" value="${S()[k] ?? ''}" aria-label="${esc(name)}">${unit ? `<span>${unit}</span>` : ''}</span>`;
 const packRow = ([k, n, note, dot, unit, b, src]) => `<div class="co-row"><div class="n">${dot ? `<i style="background:${dot}"></i>` : ''}${n}${note ? ` <small>${note}</small>` : ''}</div>
@@ -203,5 +211,5 @@ document.addEventListener('click', async e => {
   }
 });
 addEventListener('resize', () => { if ($('coPrice')) sums(); });
-return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, filmFor, costs, filmLength, need };
+return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, monthSums, filmFor, costs, filmLength, need };
 })();
