@@ -262,7 +262,7 @@ h2.script{font-size:clamp(2.6rem,6vw,3.8rem);text-align:center}
 .prod{padding:1rem 1rem 1.4rem;display:flex;flex-direction:column;gap:.55rem;min-width:0}
 .prod .ph{aspect-ratio:1/1;width:100%;border-radius:4px;overflow:hidden;background:var(--wood-1);position:relative}
 .prod .ph img,.prod .ph video{width:100%;height:100%;object-fit:cover;display:block}
-.prod h3{font-family:var(--f-script);color:var(--wine);font-size:2rem;line-height:1.05;margin-top:.2rem}
+.prod h3{font-family:var(--f-head);color:var(--wine);font-size:1.4rem;line-height:1.15;margin-top:.2rem}
 .prod p{margin:0;font-size:.93rem;color:var(--ink-soft)}
 .price{margin-top:auto;padding-top:.4rem;font-family:var(--f-head);font-size:1.15rem;color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 .badge{position:absolute;left:.5rem;top:.5rem;background:var(--wine);color:#fff3e3;font-family:var(--f-head);font-size:.8rem;letter-spacing:.06em;padding:.2rem .6rem;border-radius:3px}
@@ -399,7 +399,7 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .gal-slide:hover,.gal-slide:focus-visible{transform:rotate(0) translateY(-4px)}
 .gal-slide .ph{aspect-ratio:1/1;overflow:hidden;background:var(--wood-1)}
 .gal-slide img{width:100%;height:100%;object-fit:cover;display:block}
-.gal-slide b{display:block;font-family:var(--f-script);font-weight:400;color:var(--wine);font-size:1.7rem;line-height:1.05;margin-top:.5rem}
+.gal-slide b{display:block;font-family:var(--f-head);font-weight:700;color:var(--wine);font-size:1.2rem;line-height:1.15;margin-top:.5rem}
 .gal-slide .vid{position:absolute;right:1.1rem;top:1.1rem;background:rgba(0,0,0,.55);color:#fff;font-size:.75rem;padding:.15rem .45rem;border-radius:3px}
 .gal-nav{display:flex;justify-content:center;align-items:center;gap:.7rem;margin-top:.2rem}
 .gal-nav button{width:46px;height:46px;border-radius:50%;border:0;background:var(--parch);color:var(--wine);font-size:1.3rem;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35)}
@@ -409,7 +409,7 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .gal-box .polaroid{padding:1rem 1rem 1.3rem;display:flex;flex-direction:column;gap:.55rem}
 .gal-box .ph{aspect-ratio:1/1;overflow:hidden;background:var(--wood-1)}
 .gal-box .ph img,.gal-box .ph video{width:100%;height:100%;object-fit:cover;display:block}
-.gal-box h3{font-family:var(--f-script);color:var(--wine);font-size:2.2rem;line-height:1.05}
+.gal-box h3{font-family:var(--f-head);color:var(--wine);font-size:1.6rem;line-height:1.15}
 .gal-x{position:absolute;right:.5rem;top:.5rem;z-index:5;width:44px;height:44px;border-radius:50%;border:0;background:var(--wine);color:#fff8ec;font-size:1.5rem;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.4)}
 @media (prefers-reduced-motion:reduce){.gal-track{scroll-behavior:auto}.gal-slide{transition:none}}
 .svc>a.medal-link{display:block;border-radius:50%}
@@ -441,7 +441,10 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .svc-promo b{color:#ffe296}
 .medal-link{position:relative}
 .promo-strip{display:block;max-width:720px;margin:.8rem auto 0;padding:.55rem 1rem;text-align:center;background:rgba(122,31,43,.92);color:#fff3e3;border-radius:6px;text-decoration:none;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.35)}
-.promo-strip[hidden]{display:none}
+.school{display:grid;gap:1.4rem;grid-template-columns:minmax(0,1fr);align-items:center;max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
+@media (min-width:760px){.school{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:2rem}}
+.school img{width:100%;height:auto;border:8px solid #fbf5e8;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.school ul{margin:.6rem 0 1.2rem;padding-left:1.2rem}
 .promo-strip b{color:#ffe296}
 .promo-strip:hover{background:var(--wine-deep)}
 .uvp{display:grid;gap:1.6rem;grid-template-columns:minmax(0,1fr);max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
@@ -503,6 +506,10 @@ body.cat-mode header.wood,body.cat-mode main>section:not(.cat-page):not(#order){
 header.wood{padding-bottom:clamp(140px,15vw,200px)}
 header.wood::after{bottom:0;z-index:0}
 header .wrap{position:relative;z-index:1}
+/* Back to school sits right under the top picture, where the notice board normally hangs */
+.school-wrap{position:relative;z-index:2;margin-top:clamp(-170px,-13vw,-80px);padding-bottom:2rem}
+.school-wrap[hidden],body.cat-mode .school-wrap{display:none}
+.school-wrap:not([hidden])+.notice-wrap{margin-top:0}
 .hero-mock{border:0;border-radius:0;box-shadow:none;overflow:visible;container-type:inline-size;width:min(100%,640px);-webkit-mask-image:linear-gradient(to right,transparent,#000 6%,#000 97%,transparent),linear-gradient(to bottom,transparent,#000 7%,#000 97%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 6%,#000 97%,transparent),linear-gradient(to bottom,transparent,#000 7%,#000 97%,transparent);mask-composite:intersect}
 .hero-mock img{aspect-ratio:801/768}
 .hero-mock .mock-btn{position:absolute;left:51.8%;top:85.6%;transform:translate(-50%,-50%) rotate(-.5deg);font-size:2.3cqw;padding:.75em 1.5em;white-space:nowrap;margin:0}
@@ -602,6 +609,20 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
 </header>
 
 <main>
+  <!-- Shows only while the back to school page is open (switch in the shop app, see items.js) -->
+  <div class="school-wrap on-wood" id="school" role="region" aria-labelledby="school-title" hidden>
+    <div class="wrap">
+      <h2 class="script" id="school-title">Back to school</h2>
+      <div class="school parch">
+        <a href="/back-to-school/" tabindex="-1" aria-hidden="true"><img src="/back-to-school/img/hero.jpg" alt="" width="1470" height="582"></a>
+        <div>
+          <p>Keep your child's things together with their own name on everything:</p>
+          <ul><li>Waterproof name labels for stationery, books, lunch boxes and bottles</li><li>3D printed bag and subject tags</li><li>Acrylic or wooden timetables</li></ul>
+          <a class="btn" href="/back-to-school/">Build my pack and get a quote</a>
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="notice-wrap" id="festive-closure" data-until="2027-01-06">
     <div class="notice parch" role="note" aria-labelledby="notice-title">
       <p class="notice-kicker">Notice board</p>
@@ -628,7 +649,6 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
   <section class="wood on-wood" id="services">
     <div class="wrap">
       <h2 class="script">What we do</h2>
-      <a class="promo-strip" id="schoolLink" href="/back-to-school/" hidden>Back to school: <b>name labels, bag tags and timetables</b>. Ask for a quote &rarr;</a>
       <a class="promo-strip" href="/uv-dtf-printing/#specials">For a limited time: <b>up to 15% off</b> your first UV DTF gang sheet. See the codes &rarr;</a>
       <div class="services">
         <div class="svc">
