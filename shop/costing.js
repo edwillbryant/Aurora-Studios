@@ -37,6 +37,11 @@ function filmLength(z) {
   const a = Math.min(z.w, z.h), b = Math.max(z.w, z.h);
   return (b <= FILM ? a : b) / 100;
 }
+/* Metres of film for n prints of w x h cm laid side by side in rows, turned the way that uses the least. */
+function filmFor(w, h, n) {
+  const row = (a, l) => a > FILM ? Infinity : Math.ceil(n / Math.floor(FILM / a + 1e-9)) * l;
+  return Math.min(row(w, h), row(h, w)) / 100;
+}
 /* How many to sell a month to pay the printer off in n months. */
 const need = (c, margin, n) => margin > 0 ? Math.ceil((c.cap / n + c.fix) / margin) : Infinity;
 
@@ -62,6 +67,38 @@ function autoCode(z) {
   return off ? { code, price: Math.max(0, z.price - off) } : null;
 }
 
+/* ---------- One print: any size, what was charged, what is left ---------- */
+let job = { sheet: '', w: '', h: '', n: 1, price: null, other: '' };   // sheet '' = own size
+const known = v => String(v).trim() !== '' && num(v) > 0;
+function jobSums() {
+  const z = sheets().find(x => x.name === job.sheet), n = Math.max(0, num(job.n));
+  if (!z && !(known(job.w) && known(job.h))) return { why: 'Type how wide and how high the print was.' };
+  const size = z || { w: num(job.w), h: num(job.h) };
+  if (Math.min(size.w, size.h) > FILM) return { why: `That is wider than the film. One side must be ${FILM} cm or less.` };
+  const len = z ? z.len * n : filmFor(size.w, size.h, n), print = costs(S()).metre * len, other = num(job.other), total = print + other;
+  const price = job.price ?? (z ? z.price * n : null);
+  return { len, print, other, total, price, profit: price == null ? null : price - total };
+}
+function jobView() {
+  const f = (k, name, v, unit, pre = '', ph = '') => `<label>${name}<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-cojob="${k}" value="${v ?? ''}" placeholder="${ph}">${unit ? `<span>${unit}</span>` : ''}</span></label>`;
+  return `<div class="card"><h2>Cost one print</h2><p class="note" style="margin-top:0">For a print you made or want to quote.</p>
+    <div class="filters">${['', ...sheets().map(z => z.name)].map(x => `<button type="button" data-cosize="${esc(x)}" class="${x === job.sheet ? 'on' : ''}" aria-pressed="${x === job.sheet}">${esc(x) || 'Own size'}</button>`).join('')}</div>
+    <div class="co-job">${job.sheet ? '' : f('w', 'Width', job.w, 'cm') + f('h', 'Height', job.h, 'cm')}${f('n', 'How many', job.n)}${f('price', 'You charged, in total', job.price, '', 'R', job.sheet ? 'website price' : '')}${f('other', 'Other costs, in total', job.other, '', 'R', '0')}</div>
+    <p class="note">Other costs: the cup or blank it went on, packaging, anything else you paid. Leave delivery out of both amounts. Small prints are placed next to each other across the film.</p>
+    <div id="coJob" role="status"></div></div>`;
+}
+function jobShow() {
+  const r = jobSums(), line = (a, b, c = '') => `<div class="${c}"><dt>${a}</dt><dd>${b}</dd></div>`;
+  put('coJob', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line(`Printing (${r.len.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} m of film)`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It cost you', rand(r.total, 2), 'b')}${r.price == null ? '' : line('You charged', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${r.price == null ? 'Type what you charged to see the profit. ' : ''}Before your time and the monthly running costs. To keep half of the price, charge ${rand(Math.ceil(r.total * 2))}.</p>`);
+}
+/* Cost and profit of a gang sheet order. Delivery is left out: the customer pays it and it goes to the courier. */
+function orderCost(o) {
+  if (!data() || !num(S().film_p)) return null;
+  const z = sheets().find(x => x.name.toLowerCase() === String(o.sheet).trim().toLowerCase()); if (!z) return null;
+  const cost = costs(S()).metre * z.len * (o.qty || 1), profit = o.due - o.ship - cost;
+  return { cost, profit, text: `${rand(cost, 2)} to print, ${profit < 0 ? 'loss' : 'profit'} ${rand(Math.abs(profit), 2)}` };
+}
+
 const tag = x => `<span class="co-src ${x}">${x === 'q' ? 'quote' : 'estimate'}</span>`;
 const inp = (k, name, unit = '', pre = '') => `<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-co="${k}" value="${S()[k] ?? ''}" aria-label="${esc(name)}">${unit ? `<span>${unit}</span>` : ''}</span>`;
 const packRow = ([k, n, note, dot, unit, b, src]) => `<div class="co-row"><div class="n">${dot ? `<i style="background:${dot}"></i>` : ''}${n}${note ? ` <small>${note}</small>` : ''}</div>
@@ -77,6 +114,7 @@ function view() {
   <div class="co-stack">
   <div class="card"><h2>What you keep on each sheet</h2><div class="co-scroll"><table class="co-table"><thead><tr><th>Sheet</th><th>Price</th><th>Costs you</th><th>You keep</th></tr></thead><tbody id="co-sheets"></tbody></table></div>
     <p class="note" style="margin-bottom:0">Prices are the ones on the website, before delivery. The cost is film, ink, waste and power. Your time and the monthly running costs still come off what you keep.</p></div>
+  ${jobView()}
   <div class="card"><h2>Paying off the printer</h2>
     <div class="filters">${all.map(x => `<button type="button" data-cosheet="${esc(x.name)}" class="${x.name === z.name ? 'on' : ''}" aria-pressed="${x.name === z.name}">${esc(x.name)}</button>`).join('')}</div>
     <label for="coPrice">Try a price for ${esc(z.name)} (this doesn't change the website)</label><span class="co-in co-price">R<input id="coPrice" type="number" inputmode="decimal" min="0" step="5" value="${price}"></span>
@@ -122,7 +160,7 @@ function sums() {
   put('co-speed', `${c.kwhM.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} kWh <small>a metre</small>`);
   for (const k of ['stand', 'heads', 'service']) put('co-' + k, `${rand(c[k], 2)} <small>a month</small>`);
   put('co-t-cap', rand(c.cap)); put('co-t-ink', rand(c.consM, 2) + ' a metre'); put('co-t-pow', rand(c.powM, 2) + ' a metre'); put('co-t-fix', rand(c.fix) + ' a month');
-  chart(c.cap, left);
+  jobShow(); chart(c.cap, left);
 }
 function chart(cap, left) {
   const svg = $('coChart'), W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
@@ -148,6 +186,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 document.addEventListener('input', e => {
   const t = e.target; if (!$('coPrice')) return;
   if (t.dataset.co) { S()[t.dataset.co] = num(t.value); sums(); later(); }
+  else if (t.dataset.cojob) { job[t.dataset.cojob] = t.dataset.cojob === 'price' && t.value === '' ? null : t.value === '' ? '' : num(t.value); jobShow(); }
   else if (t.id === 'coPrice') { const z = now().z; if (t.value === '') delete prices[z.name]; else prices[z.name] = num(t.value); sums(); }
   else if (t.id === 'coPlan') { plans[now().z.name] = +t.value; sums(); }
 });
@@ -155,6 +194,7 @@ document.addEventListener('toggle', e => { const g = e.target.dataset && e.targe
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || !$('coPrice')) return;
   if (b.dataset.cosheet) { sel = b.dataset.cosheet; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-cosheet]')].find(x => x.dataset.cosheet === sel).focus({ preventScroll: true }); }
+  else if (b.dataset.cosize != null) { job.sheet = b.dataset.cosize; job.price = null; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-cosize]')].find(x => x.dataset.cosize === job.sheet).focus({ preventScroll: true }); }
   else if ('coreset' in b.dataset) {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to replace your figures'; return; }
     clearTimeout(timer); waiting = false;
@@ -163,5 +203,5 @@ document.addEventListener('click', async e => {
   }
 });
 addEventListener('resize', () => { if ($('coPrice')) sums(); });
-return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, costs, filmLength, need };
+return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, filmFor, costs, filmLength, need };
 })();

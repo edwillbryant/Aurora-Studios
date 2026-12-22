@@ -149,7 +149,7 @@ function ordersView() {
 }
 function orderPanel(no) {
   const o = D.orders.find(x => x.no === no); if (!o) return '';
-  const s = st(o), first = String(o.name).trim().split(/\s+/)[0];
+  const s = st(o), first = String(o.name).trim().split(/\s+/)[0], cost = Costing.orderCost(o);
   const d = String(o.phone).replace(/\D/g, ''), wa = 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(`Hi ${first}, this is Aurora Studios about your order ${o.no}. `);
   return `<div class="hd"><div><h2 style="margin:0">${esc(o.name)}</h2><div style="color:var(--soft)">${esc(o.no)} · ${fdl(o.date)}</div></div><button class="x" data-close aria-label="Close">×</button></div>
   ${isTest(o) ? '<p class="err">Test order: do not print.</p>' : ''}
@@ -159,6 +159,7 @@ function orderPanel(no) {
   ${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}
   <dt>Total</dt><dd>${R(o.total)}${o.ship ? ` (incl. ${R(o.ship)} delivery)` : ''}</dd>${o.disc ? `<dt>Discount</dt><dd>−${R(o.disc)} (${esc(o.code)})</dd>` : ''}<dt>To pay</dt><dd><b>${R(o.due)}</b>${o.method ? ' · ' + esc(o.method) : ''}</dd>
   ${o.paid ? `<dt>Paid</dt><dd class="done">${R(o.paid)}${o.paidAt ? ' on ' + fdl(o.paidAt) : ''}</dd>` : ''}</dl>
+  ${cost ? `<dl class="kv"><dt>Your cost</dt><dd>${cost.text}<br><span class="note">Before other costs, your time and running costs. Delivery is not counted.</span></dd></dl>` : ''}
   <label for="st">Status</label><select id="st" data-no="${esc(o.no)}">${STATUSES.concat(STATUSES.includes(s) ? [] : [s]).map(x => `<option ${x === s ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
   <div class="tick"><span>Paid in full</span><button class="toggle" data-paid="${esc(o.no)}" aria-pressed="${o.paid > 0}" aria-label="Paid in full"></button></div>
   <div class="tick"><span>Printed</span><button class="toggle" data-printed="${esc(o.no)}" aria-pressed="${o.printed}" aria-label="Printed"></button></div>
