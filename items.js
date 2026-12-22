@@ -170,8 +170,12 @@
       groupBar(sec, box, d.groups && d.groups[sec.id], list);
     });
     if (!document.body.dataset.cat) notice(d.notice);
-    var school = document.getElementById('schoolLink');   // Michelle opens and closes the back to school page in the shop app
-    if (school) school.hidden = !d.school;
+    var school = document.getElementById('school');   // Michelle opens and closes the back to school page in the shop app
+    if (school) {
+      var test = /[?&]test=1\b/.test(location.search) || (window.AURORA_GANG && AURORA_GANG.PREVIEW);
+      school.hidden = !d.school && !test;
+      if (test) [].forEach.call(school.querySelectorAll('a'), function (x) { x.href = '/back-to-school/?test=1'; });
+    }
     gallery(d);
   }
   try { show(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) {}

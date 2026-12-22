@@ -101,7 +101,7 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 ## Back to school quotes (/back-to-school/)
 
 - Customers fill in what each child needs; the request goes to the **School quotes** tab (created with the first request), an email to the shop, and the **School** screen of the shop app.
-- **Open or close the page:** shop app > School > switch at the top. No deploy needed. When open, the main page also shows a link to it (within about 10 minutes). When closed, visitors see a "not open yet" note.
+- **Open or close the page:** shop app > School > switch at the top. No deploy needed. When open, the main page also shows a "Back to school" section at the top (within about 10 minutes). When closed, visitors see a "not open yet" note.
 - **Test link:** `/back-to-school/?test=1` works even when the page is closed. Those requests are numbered `TEST-BS-...`.
 - **Prices and label sizes:** shop app > School > Prices and sizes. They are kept in the Script Property `SCHOOL_SETTINGS`, not in the Settings tab, because that tab is sent to the website.
 - Timetable pictures: Drive > *Aurora school quotes*.

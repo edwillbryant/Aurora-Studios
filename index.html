@@ -441,7 +441,10 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .svc-promo b{color:#ffe296}
 .medal-link{position:relative}
 .promo-strip{display:block;max-width:720px;margin:.8rem auto 0;padding:.55rem 1rem;text-align:center;background:rgba(122,31,43,.92);color:#fff3e3;border-radius:6px;text-decoration:none;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.35)}
-.promo-strip[hidden]{display:none}
+.school{display:grid;gap:1.4rem;grid-template-columns:minmax(0,1fr);align-items:center;max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
+@media (min-width:760px){.school{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:2rem}}
+.school img{width:100%;height:auto;border:8px solid #fbf5e8;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.school ul{margin:.6rem 0 1.2rem;padding-left:1.2rem}
 .promo-strip b{color:#ffe296}
 .promo-strip:hover{background:var(--wine-deep)}
 .uvp{display:grid;gap:1.6rem;grid-template-columns:minmax(0,1fr);max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
@@ -602,6 +605,20 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
 </header>
 
 <main>
+  <!-- Shows only while the back to school page is open (switch in the shop app, see items.js) -->
+  <section class="wood on-wood" id="school" aria-labelledby="school-title" hidden>
+    <div class="wrap">
+      <h2 class="script" id="school-title">Back to school</h2>
+      <div class="school parch">
+        <a href="/back-to-school/" tabindex="-1" aria-hidden="true"><img src="/back-to-school/img/hero.jpg" alt="" width="1470" height="582" decoding="async"></a>
+        <div>
+          <p>Keep your child's things together with their own name on everything:</p>
+          <ul><li>Waterproof name labels for stationery, books, lunch boxes and bottles</li><li>3D printed bag and subject tags</li><li>Acrylic or wooden timetables</li></ul>
+          <a class="btn" href="/back-to-school/">Build my pack and get a quote</a>
+        </div>
+      </div>
+    </div>
+  </section>
   <div class="notice-wrap" id="festive-closure" data-until="2027-01-06">
     <div class="notice parch" role="note" aria-labelledby="notice-title">
       <p class="notice-kicker">Notice board</p>
@@ -628,7 +645,6 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
   <section class="wood on-wood" id="services">
     <div class="wrap">
       <h2 class="script">What we do</h2>
-      <a class="promo-strip" id="schoolLink" href="/back-to-school/" hidden>Back to school: <b>name labels, bag tags and timetables</b>. Ask for a quote &rarr;</a>
       <a class="promo-strip" href="/uv-dtf-printing/#specials">For a limited time: <b>up to 15% off</b> your first UV DTF gang sheet. See the codes &rarr;</a>
       <div class="services">
         <div class="svc">
