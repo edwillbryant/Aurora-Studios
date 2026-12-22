@@ -1116,6 +1116,7 @@ function admin_(o, me) {
       case 'admin_school_save': return schoolSave_(o);
       case 'admin_school_pic': return schoolPic_(o);
       case 'admin_school_settings': return schoolSaveSettings_(o.settings || {});
+      case 'admin_costing': return costingSave_(o);
       case 'admin_groups': { const r = saveGroups_(o); clearItemsCache_(); return r; }
       case 'admin_notice': saveSetting_('notice_on', o.on ? 'yes' : 'no', 'Show the notice board on the main page (yes/no). Changed from the shop app.');
         saveSetting_('notice_title', String(o.title || '').slice(0, 120), 'Notice board heading. Empty = the festive closure notice built into the website.');
@@ -1129,12 +1130,12 @@ function admin_(o, me) {
 function adminLoad_(me) {
   const cfg = config_(), ss = ss_();
   return { ok: true, me: { email: me.email, name: me.name }, orders: adminOrders_(), items: adminItems_(), discounts: adminDiscounts_(),
-    sizes: ss.getSheetByName('Sizes').getDataRange().getValues().slice(1).filter(r => r[0] !== '').map(r => ({ name: String(r[0]), price: Number(r[3]) || 0, show: !/^no$/i.test(String(r[4]).trim()) })),
+    sizes: ss.getSheetByName('Sizes').getDataRange().getValues().slice(1).filter(r => r[0] !== '').map(r => ({ name: String(r[0]), w: Number(r[1]) || 0, h: Number(r[2]) || 0, price: Number(r[3]) || 0, show: !/^no$/i.test(String(r[4]).trim()) })),
     delivery: String(cfg.settings.delivery_options || '').split('|').map(t => t.trim()).filter(Boolean).map(t => {
       const m = t.match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/);
       return m ? { name: m[1].trim(), price: Math.round(parseFloat(m[2].replace(',', '.'))) } : { name: t, price: 0 };
     }),
-    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), school: schoolAdmin_(), sheetUrl: ss.getUrl(), now: Date.now() };
+    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), school: schoolAdmin_(), costing: costing_(), sheetUrl: ss.getUrl(), now: Date.now() };
 }
 
 function adminOrders_() {
@@ -1502,4 +1503,27 @@ function schoolSaveSettings_(s) {
   props_().setProperty('SCHOOL_SETTINGS', JSON.stringify(keep));
   clearItemsCache_();   // the main page button follows the switch
   return { ok: true, settings: schoolSettings_() };
+}
+
+/* ======================================================================
+ * Costing screen of the shop app: what Michelle pays for the printer, film, ink and so on.
+ * Kept in the Script Property COSTING as { start: {...}, now: {...} }: never in the Settings tab
+ * (that is sent to the website) or in this file (the code is public). start = the figures from
+ * the printer quote, now = what Michelle changed them to.
+ * ====================================================================== */
+function costing_() {
+  let c = {};
+  try { c = JSON.parse(prop_('COSTING') || '{}'); } catch (e) { console.warn('COSTING: ' + e.message); }
+  return { start: c.start || null, now: c.now || c.start || {} };
+}
+// { figures: { name: number } } or { reset: true }
+function costingSave_(o) {
+  const c = costing_(), now = {};
+  if (o.reset) { if (!c.start) throw new Error('There are no starting figures.'); c.now = c.start; }
+  else {
+    Object.keys(o.figures || {}).slice(0, 80).forEach(k => { const n = Number(o.figures[k]); if (/^\w{1,16}$/.test(k) && isFinite(n) && n >= 0) now[k] = n; });
+    c.now = now;
+  }
+  props_().setProperty('COSTING', JSON.stringify(c));
+  return { ok: true, costing: c };
 }

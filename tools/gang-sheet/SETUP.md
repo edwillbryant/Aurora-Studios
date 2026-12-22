@@ -106,3 +106,10 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - **Prices and label sizes:** shop app > School > Prices and sizes. They are kept in the Script Property `SCHOOL_SETTINGS`, not in the Settings tab, because that tab is sent to the website.
 - Timetable pictures: Drive > *Aurora school quotes*.
 - Code: `back-to-school/core.js` (labels and tags, shared), `back-to-school/page.js` (customer form), `shop/school.js` (Michelle's screen), `shop/quote-engine.js` (fits labels on sheets), last block of `apps-script.gs`.
+
+## Costing screen (shop app)
+
+- Shows what each gang sheet costs to print, what is left, and how many have to be sold to pay off the printer. Sheet prices come from the **Sizes** tab. Trying a price on this screen doesn't change the website.
+- What Michelle pays is kept in the Script Property `COSTING`, as `{"start":{...},"now":{...}}`. This repository is public, so **never put those figures in the code**.
+- First time: add `COSTING` under Project settings > Script properties with the starting figures as `start`. Without it the screen opens with empty boxes.
+- Code: `shop/costing.js`, `shop/costing.css`, last block of `apps-script.gs`.
