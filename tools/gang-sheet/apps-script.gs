@@ -79,6 +79,7 @@ function config_() {
 function doGet(e) {
   const a = e && e.parameter && e.parameter.action;
   if (a === 'items') return json_(publicItems_());
+  if (a === 'school') return json_(schoolPublic_());
   if (a === 'lockers') {
     try { return json_({ ok: true, lockers: lockers_(e.parameter.refresh === '1') }); }
     catch (err) { console.warn(err); return json_({ ok: false, error: 'Locker list not available right now.' }); }
@@ -161,6 +162,10 @@ function doPost(e) {
       return json_(res);
     }
     catch (err) { console.warn(err); return json_({ ok: false, error: o.action === 'pay' ? 'Sorry, something went wrong. Please try again or WhatsApp us.' : String(err.message || err) }); }
+  }
+  if (o.action === 'school_quote') {
+    try { return json_(schoolQuote_(o)); }
+    catch (err) { console.warn(err); return json_({ ok: false, error: 'Sorry, your request could not be saved. Please try again, or WhatsApp us on 084 988 2977.' }); }
   }
   if (o.action && o.action !== 'order') {
     try { return json_(account_(o)); }
@@ -1087,7 +1092,7 @@ function publicItems_() {
   const settings = config_().settings;
   const items = readItems_().filter(x => x.show && x.areas.length).sort((a, b) => b.added - a.added)
     .map(x => ({ id: x.id, name: x.name, price: x.price, desc: x.desc, areas: x.areas, groups: x.groups, photo: x.photo, video: x.video, alt: x.alt, badge: x.badge, added: x.added }));
-  const out = { ok: true, items, groups: groupsOf_(settings), notice: noticeOf_(settings) };
+  const out = { ok: true, items, groups: groupsOf_(settings), notice: noticeOf_(settings), school: schoolSettings_().open };
   try { cache.put('items_v1', JSON.stringify(out), 600); } catch (err) {}
   return out;
 }
@@ -1095,7 +1100,7 @@ function clearItemsCache_() { CacheService.getScriptCache().remove('items_v1'); 
 
 /* Every dashboard request: { action: 'admin_...', token, ... } */
 function admin_(o, me) {
-  const lock = /^admin_(load|order_files)$/.test(o.action) ? null : LockService.getScriptLock();
+  const lock = /^admin_(load|order_files|school_pic)$/.test(o.action) ? null : LockService.getScriptLock();
   if (lock) lock.waitLock(30000);
   try {
     switch (o.action) {
@@ -1108,6 +1113,9 @@ function admin_(o, me) {
       case 'admin_disc_save': return saveDiscount_(o);
       case 'admin_disc_delete': return deleteDiscount_(o.code);
       case 'admin_prices': savePrices_(o); clearItemsCache_(); return adminLoad_(me);
+      case 'admin_school_save': return schoolSave_(o);
+      case 'admin_school_pic': return schoolPic_(o);
+      case 'admin_school_settings': return schoolSaveSettings_(o.settings || {});
       case 'admin_groups': { const r = saveGroups_(o); clearItemsCache_(); return r; }
       case 'admin_notice': saveSetting_('notice_on', o.on ? 'yes' : 'no', 'Show the notice board on the main page (yes/no). Changed from the shop app.');
         saveSetting_('notice_title', String(o.title || '').slice(0, 120), 'Notice board heading. Empty = the festive closure notice built into the website.');
@@ -1126,7 +1134,7 @@ function adminLoad_(me) {
       const m = t.match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/);
       return m ? { name: m[1].trim(), price: Math.round(parseFloat(m[2].replace(',', '.'))) } : { name: t, price: 0 };
     }),
-    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), sheetUrl: ss.getUrl(), now: Date.now() };
+    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), school: schoolAdmin_(), sheetUrl: ss.getUrl(), now: Date.now() };
 }
 
 function adminOrders_() {
@@ -1345,4 +1353,153 @@ function sendReviewEmail_(row, sent) {
   const when = new Date().toISOString();
   props_().setProperty('review_' + row.no, when);
   if (reviewProps_) reviewProps_['review_' + row.no] = when;
+}
+
+/* ======================================================================
+ * Back to school quotes (/back-to-school/)
+ * Parents fill in what each child needs; the request lands in the "School quotes" tab and in
+ * the School screen of the shop app, where Michelle prices it and sends it on WhatsApp.
+ * - Prices never go to the customer's page. Michelle's school prices, label sizes and the
+ *   open/closed switch are in the Script Property SCHOOL_SETTINGS (not in the Settings tab,
+ *   because that tab is sent to the website). Change them in the shop app.
+ * - Timetable pictures go to Drive > Aurora school quotes > BS-... Name (not shared).
+ * - Each quote keeps the prices and sizes of the day it was sent ("Data" column).
+ * ====================================================================== */
+const SCHOOL_FOLDER = 'Aurora school quotes';
+const SCHOOL_HEAD = ['Quote', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Needed by', 'Children', 'Labels', 'Tags and timetables', 'Status', 'Total (R)', 'Notes', 'Files', 'Data (do not edit)', 'Prices (do not edit)'];
+const SC = { no: 1, date: 2, status: 11, total: 12, files: 14, data: 15, edit: 16 };
+const SCHOOL_STATUS = ['New', 'Quoted', 'Accepted', 'Printed', 'Declined'];
+const SCHOOL_LABELS = { pencil: [50, 8], small: [35, 12], ruler: [90, 12], ruler30: [150, 12], book: [80, 45], case: [80, 40], lunch: [100, 60], bottle: [60, 80] };   // id: [width, height] in mm
+const SCHOOL_TAGS = ['bagL', 'bagN', 'subject', 'timeA', 'timeC', 'timeW'];
+const SCHOOL_ACRYLIC = ['Blue', 'Pink', 'Purple', 'Green', 'Red'];
+
+function schoolSettings_() {
+  let s = {};
+  try { s = JSON.parse(prop_('SCHOOL_SETTINGS') || '{}'); } catch (e) { console.warn('SCHOOL_SETTINGS: ' + e.message); }
+  const num = (v, d) => v == null || v === '' || !isFinite(v) ? d : Math.max(0, Number(v));
+  const own = s.labels || {}, tags = s.tags || {};
+  return { open: s.open === true, fee: num(s.fee, 50), gap: num(s.gap, 3),
+    labels: Object.keys(SCHOOL_LABELS).map(id => { const x = own[id] || {}; return { id: id, w: num(x.w, SCHOOL_LABELS[id][0]), h: num(x.h, SCHOOL_LABELS[id][1]), price: num(x.price, null) }; }),
+    tags: SCHOOL_TAGS.reduce((o, id) => { o[id] = num(tags[id], null); return o; }, {}) };
+}
+// What the customer's page may know: open or closed, label sizes and the delivery choices. No prices.
+function schoolPublic_() {
+  const s = schoolSettings_();
+  return { ok: true, open: s.open, labels: s.labels.map(l => ({ id: l.id, w: l.w, h: l.h })),
+    delivery: String(config_().settings.delivery_options || '').split('|').map(t => t.split('=')[0].trim()).filter(Boolean) };
+}
+function schoolTab_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName('School quotes');
+  if (!sh) { sh = tab_(ss, 'School quotes', [SCHOOL_HEAD]); sh.hideColumns(SC.data, 2); }
+  return sh;
+}
+
+// Only known fields, cut to a sensible length: nothing else from the browser is kept.
+function schoolClean_(o) {
+  // Text that starts like a formula gets a space in front, so the Sheet keeps it as text.
+  const t = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n).replace(/^([=+\-@])/, ' $1');
+  const n = v => Math.max(0, Math.min(500, Math.round(Number(v)) || 0));
+  const pick = (from, ids) => ids.reduce((r, id) => { const x = n((from || {})[id]); if (x) r[id] = x; return r; }, {});
+  const kids = (o.kids || []).slice(0, 10).map(k => {
+    const own = k.own || {}, acr = pick(k.acr, SCHOOL_ACRYLIC), tags = pick(k.tags, SCHOOL_TAGS), col = {};
+    const acrN = Object.keys(acr).reduce((s, c) => s + acr[c], 0);
+    if (acrN) tags.timeC = acrN; else delete tags.timeC;
+    ['bagL', 'bagN', 'subject'].forEach(id => { const c = (k.tagCol || {})[id]; if (tags[id] && c) col[id] = [t(c[0], 30), t(c[1], 30)]; });
+    return { name: t(k.name, 28), nameStat: t(k.nameStat, 28), nameLunch: t(k.nameLunch, 28), nameTag: t(k.nameTag, 28), grade: t(k.grade, 60), subjects: t(k.subjects, 200),
+      theme: t(k.theme, 120), nameOnly: k.nameOnly === true, colours: t(k.colours, 80), font: Math.min(3, n(k.font)), q: pick(k.q, Object.keys(SCHOOL_LABELS)), tags: tags, acr: acr, tagCol: col,
+      own: { w: Math.min(990, n(own.w) ? Number(own.w) : 0), h: Math.min(990, Number(own.h) || 0), n: n(own.n), what: t(own.what, 60) } };
+  });
+  const c = o.c || {};
+  return { kids: kids, c: { name: t(c.name, 80), phone: String(c.phone || '').replace(/[^\d+ ]/g, '').slice(0, 20), email: t(c.email, 120), need: /^\d{4}-\d{2}-\d{2}$/.test(c.need) ? c.need : '', delivery: t(c.delivery, 80), address: t(c.address, 200), notes: t(c.notes, 1000) } };
+}
+
+// { order: { kids, c }, pics: [data URL of each child's timetable or ''], test, site (must be empty) }
+function schoolQuote_(o) {
+  if (o.site) return { ok: true, no: 'BS-0' };   // a robot filled in the hidden box
+  const set = schoolSettings_(), test = o.test === true;
+  if (!set.open && !test) return { ok: false, error: 'The back to school page is closed at the moment. Please send us a WhatsApp on 084 988 2977.' };
+  const order = schoolClean_(o.order || {}), c = order.c;
+  if (!c.name || c.phone.replace(/\D/g, '').length < 10) return { ok: false, error: 'Please fill in your name and full WhatsApp number.' };
+  if (!order.kids.length || order.kids.some(k => !k.name)) return { ok: false, error: 'Please fill in the name to print for each child.' };
+  const count = (k, f) => Object.keys(k[f]).reduce((s, id) => s + k[f][id], 0);
+  const labels = order.kids.reduce((s, k) => s + count(k, 'q') + (k.own.w >= 5 && k.own.h >= 5 ? k.own.n : 0), 0), tags = order.kids.reduce((s, k) => s + count(k, 'tags'), 0);
+  if (!labels && !tags) return { ok: false, error: 'Please add at least one label or tag.' };
+  if (labels > 3000) return { ok: false, error: 'That is a very big order. Please send us a WhatsApp on 084 988 2977 so we can help you.' };
+
+  const conf = config_();
+  const cfg = { gap: set.gap, margin: Number(conf.settings.margin_mm) || 5, fee: set.fee, delivery: deliveryFee_(conf.settings.delivery_options, c.delivery), labels: set.labels, tags: set.tags,
+    sizes: conf.sizes.map(s => ({ name: s.name, w: Math.round(s.width_cm * 10), h: Math.round(s.height_cm * 10), price: s.price })) };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  let no, dir = null; const pics = {};
+  try {
+    const sh = schoolTab_();
+    no = (test ? 'TEST-' : '') + 'BS-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyMMdd') + '-' + String(sh.getLastRow()).padStart(3, '0');
+    order.kids.forEach((k, i) => {
+      const m = String((o.pics || [])[i] || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+      if (!m || m[1].length > 4e6) return;
+      if (!dir) dir = folderNamed_(SCHOOL_FOLDER).createFolder(no + ' ' + c.name.slice(0, 40));
+      pics[i] = dir.createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', 'Timetable ' + k.name + '.jpg')).getId();
+    });
+    sh.appendRow([no, new Date(), c.name, "'" + c.phone, c.email, c.delivery + (c.address ? ': ' + c.address : ''), c.need, order.kids.map(k => k.name).join(', '), labels, tags,
+      test ? 'TEST New' : 'New', '', c.notes, dir ? dir.getUrl() : '', JSON.stringify({ order: order, cfg: cfg, pics: pics }), '']);
+  } finally { lock.releaseLock(); }
+
+  try {
+    const line = (a, b) => b ? '<br>' + a + ': ' + esc_(b) : '';
+    MailApp.sendEmail({ to: SHOP_EMAIL, replyTo: validEmail_(c.email) ? c.email : SHOP_EMAIL, subject: c.name.trim() + ' - ' + no + ' (back to school quote)',
+      htmlBody: (test ? '<p style="color:#b45309"><b>TEST REQUEST: sent from the test link.</b></p>' : '') + '<p><b>New back to school request ' + no + '</b></p>' +
+        '<p>' + esc_(c.name) + line('WhatsApp', c.phone) + line('Email', c.email) + line('Delivery', c.delivery + (c.address ? ': ' + c.address : '')) + line('Needed by', c.need) + line('Note', c.notes) + '</p>' +
+        '<p>' + order.kids.map(k => '<b>' + esc_(k.name) + '</b>: ' + (count(k, 'q') + k.own.n) + ' labels, ' + count(k, 'tags') + ' tags and timetables').join('<br>') + '</p>' +
+        '<p><a href="' + SITE + '/shop/#school">Open the quote in the shop app</a> to see the gang sheet, set the price and send it on WhatsApp.</p>' });
+  } catch (err) { console.warn('School email ' + no + ': ' + err.message); }
+  return { ok: true, no: no };
+}
+
+/* ---- the shop app ---- */
+function schoolAdmin_() {
+  const sh = ss_().getSheetByName('School quotes'), last = sh ? sh.getLastRow() : 0, set = schoolSettings_();
+  if (last < 2) return { settings: set, quotes: [] };
+  const from = Math.max(2, last - 299);   // the newest 300
+  const quotes = sh.getRange(from, 1, last - from + 1, SCHOOL_HEAD.length).getValues().map(v => {
+    try {
+      const d = JSON.parse(v[SC.data - 1]);
+      return { no: String(v[0]), date: v[1] instanceof Date ? v[1].getTime() : 0, status: String(v[SC.status - 1]).replace(/^TEST\s*/, '') || 'New', order: d.order, cfg: d.cfg, pics: d.pics || {},
+        total: v[SC.total - 1] === '' ? null : Number(v[SC.total - 1]), folder: String(v[SC.files - 1] || ''), edit: JSON.parse(v[SC.edit - 1] || '{}') };
+    } catch (e) { return null; }
+  }).filter(Boolean).reverse();
+  return { settings: set, quotes: quotes };
+}
+function schoolRow_(no) {
+  const sh = schoolTab_(), r = rowOf_(sh, SC.no, no);
+  if (!r) throw new Error('Quote not found.');
+  return { sh: sh, r: r };
+}
+// { no, status?, edit?: Michelle's prices for this quote, total? }
+function schoolSave_(o) {
+  const x = schoolRow_(o.no), test = /^TEST-/.test(o.no);
+  if (o.status != null) {
+    if (SCHOOL_STATUS.indexOf(o.status) < 0) throw new Error('Unknown status.');
+    x.sh.getRange(x.r, SC.status).setValue((test ? 'TEST ' : '') + o.status);
+  }
+  if (o.edit) {
+    const s = JSON.stringify(o.edit);
+    if (s.length > 20000) throw new Error('The message is too long.');
+    x.sh.getRange(x.r, SC.edit).setValue(s);
+  }
+  if (o.total != null && isFinite(o.total)) x.sh.getRange(x.r, SC.total).setValue(Math.round(Number(o.total) * 100) / 100);
+  return { ok: true };
+}
+function schoolPic_(o) {
+  const x = schoolRow_(o.no), id = (JSON.parse(x.sh.getRange(x.r, SC.data).getValue()).pics || {})[o.kid];
+  if (!id) return { ok: false, error: 'No picture.' };
+  return { ok: true, pic: 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes()) };
+}
+function schoolSaveSettings_(s) {
+  const keep = { open: s.open === true, fee: s.fee, gap: Math.min(20, Number(s.gap) || 0), labels: {}, tags: {} };
+  (s.labels || []).forEach(l => { if (SCHOOL_LABELS[l.id]) keep.labels[l.id] = { w: Math.max(5, Math.min(280, Number(l.w) || SCHOOL_LABELS[l.id][0])), h: Math.max(5, Math.min(280, Number(l.h) || SCHOOL_LABELS[l.id][1])), price: l.price }; });
+  SCHOOL_TAGS.forEach(id => { keep.tags[id] = (s.tags || {})[id]; });
+  props_().setProperty('SCHOOL_SETTINGS', JSON.stringify(keep));
+  clearItemsCache_();   // the main page button follows the switch
+  return { ok: true, settings: schoolSettings_() };
 }

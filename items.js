@@ -170,6 +170,8 @@
       groupBar(sec, box, d.groups && d.groups[sec.id], list);
     });
     if (!document.body.dataset.cat) notice(d.notice);
+    var school = document.getElementById('schoolLink');   // Michelle opens and closes the back to school page in the shop app
+    if (school) school.hidden = !d.school;
     gallery(d);
   }
   try { show(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) {}

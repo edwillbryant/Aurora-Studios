@@ -441,6 +441,7 @@ main section.wood{padding-bottom:clamp(7rem,15vw,11rem)}
 .svc-promo b{color:#ffe296}
 .medal-link{position:relative}
 .promo-strip{display:block;max-width:720px;margin:.8rem auto 0;padding:.55rem 1rem;text-align:center;background:rgba(122,31,43,.92);color:#fff3e3;border-radius:6px;text-decoration:none;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.promo-strip[hidden]{display:none}
 .promo-strip b{color:#ffe296}
 .promo-strip:hover{background:var(--wine-deep)}
 .uvp{display:grid;gap:1.6rem;grid-template-columns:minmax(0,1fr);max-width:980px;margin:1.6rem auto 0;padding:clamp(1.2rem,3vw,2.2rem)}
@@ -627,6 +628,7 @@ window.addEventListener('hashchange',function(){if(window.goatcounter&&window.go
   <section class="wood on-wood" id="services">
     <div class="wrap">
       <h2 class="script">What we do</h2>
+      <a class="promo-strip" id="schoolLink" href="/back-to-school/" hidden>Back to school: <b>name labels, bag tags and timetables</b>. Ask for a quote &rarr;</a>
       <a class="promo-strip" href="/uv-dtf-printing/#specials">For a limited time: <b>up to 15% off</b> your first UV DTF gang sheet. See the codes &rarr;</a>
       <div class="services">
         <div class="svc">

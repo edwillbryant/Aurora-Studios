@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Back to School Labels, Tags &amp; Timetables | Aurora Studios</title>
+<meta name="description" content="Waterproof name labels, 3D printed bag and subject tags, and acrylic or wooden timetables, made in Vanderbijlpark. Tell us what you need and get a quote.">
+<link rel="canonical" href="https://aurorastudiosvaal.co.za/back-to-school/">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_ZA">
+<meta property="og:site_name" content="Aurora Studios">
+<meta property="og:title" content="Back to school labels, tags and timetables">
+<meta property="og:description" content="Tell us what you need for your child and Michelle will send you a quote.">
+<meta property="og:url" content="https://aurorastudiosvaal.co.za/back-to-school/">
+<meta property="og:image" content="https://aurorastudiosvaal.co.za/back-to-school/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Back to school: labels, tags and timetables. Tap to ask for a quote.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="96x96" href="/img/favicon-96.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/img/favicon-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="theme-color" content="#3a2214">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:ital,wght@0,400;0,600;1,400&family=Alegreya+SC:wght@500;700&family=Fredoka:wght@600&family=Luckiest+Guy&family=Pacifico&family=Patrick+Hand&display=swap">
+<link rel="stylesheet" href="/back-to-school/style.css">
+</head>
+<body>
+<div class="testbar" id="testBar" hidden>Test mode: requests you send here are marked TEST.</div>
+<div class="wrap topbar"><a href="/">&larr; Aurora Studios</a></div>
+
+<div class="wrap" id="loading"><p class="load">Loading…</p></div>
+
+<main id="closed" class="wrap msg" hidden>
+  <div class="paper"><h1>Back to school</h1>
+    <p id="closedText">This page is not open yet. Please come back soon, or send us a WhatsApp if you need labels, tags or a timetable.</p>
+    <a class="btn" href="https://wa.me/27849882977?text=Hi%20Aurora%20Studios%2C%20I%27d%20like%20to%20know%20more%20about%20back%20to%20school%20labels." target="_blank" rel="noopener">WhatsApp us</a></div>
+</main>
+
+<main id="page" hidden>
+  <header class="hero">
+    <div class="wrap">
+      <div class="hero-text">
+        <h1>Back to school labels and tags</h1>
+        <p>Waterproof, full-colour name labels for stationery, bottles, lunch boxes and more. Add a little extra with 3D printed tags to keep your child organised.</p>
+        <p>Tell us what you need for your child. Michelle will send you a personalised quote.</p>
+        <a class="btn" href="#build" id="go">Build my pack</a>
+      </div>
+      <img src="/back-to-school/img/hero.jpg" alt="A lunch box, pencil case, notebook, pencils, ruler and eraser with name labels" width="1470" height="582">
+    </div>
+  </header>
+
+  <section class="wrap">
+    <h2 class="script">What we can label</h2>
+    <div class="prods" id="prods"></div>
+    <div class="paper care"><b>Good to know:</b> these labels stick to hard, smooth surfaces: plastic, metal, wood, glass, etc. They don't stick well to fabric, paper or silicone. Rather choose a 3D printed tag for fabric backpacks and pencil cases. Hand wash only, no dishwasher or microwave.</div>
+  </section>
+
+  <section class="wrap" id="build">
+    <h2 class="script">Build your pack</h2>
+    <div class="cols">
+      <div class="steps">
+        <div id="kidtabs" class="kidtabs" role="group" aria-label="Children"></div>
+        <div id="kid"></div>
+
+        <div class="paper">
+          <h3>Your details</h3>
+          <div class="two">
+            <label>Your name<input id="cname" data-c="name" autocomplete="name"></label>
+            <label>WhatsApp number<input id="cphone" data-c="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="082 123 4567"></label>
+            <label>Email (optional)<input id="cemail" data-c="email" type="email" autocomplete="email"></label>
+            <label>When do you need it?<input id="cneed" data-c="need" type="date"></label>
+          </div>
+          <label>Delivery<select id="cdel" data-c="delivery"></select></label>
+          <label id="pudoBox" hidden><span id="pudoLab"></span><input id="caddr" data-c="address"></label>
+          <p class="hint" id="when"></p>
+          <label class="web" aria-hidden="true">Leave this empty<input id="cweb" tabindex="-1" autocomplete="off"></label>
+          <label>Anything else we should know?<textarea id="cnotes" data-c="notes" rows="2"></textarea></label>
+        </div>
+
+        <div class="paper">
+          <label class="tick" style="margin-top:0"><input type="checkbox" id="cok"> <span>I checked the spelling of every name.</span></label>
+          <p class="err" id="err" role="alert" hidden></p>
+          <button class="btn wide" id="send" type="button">Ask for my quote</button>
+          <p class="hint">Michelle checks everything and sends your price on WhatsApp. EFT details will be sent on acceptance of the quote.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</main>
+
+<main id="thanks" class="wrap msg" hidden></main>
+
+<footer class="wrap foot">
+  <img src="/img/logo-stamp.png" alt="Aurora Studios logo" width="110" height="110" loading="lazy">
+  <p>WhatsApp <a href="https://wa.me/27849882977">084 988 2977</a> &middot; <a href="mailto:aurorastudios74@gmail.com">aurorastudios74@gmail.com</a></p>
+  <p>Michelle Bryant &middot; SW5, Vanderbijlpark</p>
+</footer>
+<script src="/uv-dtf-printing/gang-sheet/config.js"></script>
+<script src="/back-to-school/core.js"></script>
+<script src="/back-to-school/page.js"></script>
+</body>
+</html>

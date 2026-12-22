@@ -1,0 +1,30 @@
+/* School quotes screen of the shop app. Colours come from the app's own variables (index.html). */
+.sq-back{margin-bottom:12px}
+.sq-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sq-stack{display:grid;gap:14px}
+.sq-stack .card h2{margin:0 0 10px}.sq-stack .card h3{font-size:20px;color:var(--wine)}
+.sq-head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:start}.sq-head h1{font-size:clamp(28px,4vw,38px);color:var(--wine)}.sq-head label{margin:0;width:170px}
+.sq-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 18px;margin:14px 0 0}.sq-facts dt{font-size:14px;color:var(--soft)}.sq-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.sq-kid{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px}.sq-kid .show svg{width:100%;height:auto;max-height:180px}
+.sq-kid td:last-child,.sq-kid th:last-child{text-align:right}.sq-kid table{margin-top:10px;font-size:15px}.sq-kid small{color:var(--soft)}
+.sq-time img{display:block;width:100%;max-width:420px;border:1px solid var(--line);border-radius:8px;margin:10px 0}
+.sq-sheets{display:flex;gap:12px;align-items:flex-start;margin:12px 0 0;overflow-x:auto}.sq-sheets figure{margin:0;flex:0 1 auto}
+.sq-sheets button{display:block;padding:0;border:0;background:none;cursor:zoom-in}.sq-sheets svg{display:block;background:#cfd6d8;border:1px solid #87918f;max-width:100%;pointer-events:none}
+.sq-sheets figcaption{font-size:13px;color:var(--soft);margin-top:3px}
+.sq-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.sq-line label{margin:0;font-size:16px;color:var(--ink)}
+.sq-line input{width:104px;flex:none;text-align:right}.sq-line .each{display:flex;align-items:center;gap:10px;flex:none}.sq-line .each input{width:84px}.sq-line .each b{min-width:72px;text-align:right;font-weight:600}
+.sq-total{display:flex;justify-content:space-between;font-size:26px;font-weight:600;color:var(--wine);margin-top:10px}
+.sq-seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.sq-seg [aria-pressed=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
+.sq-warn{color:var(--amber);font-weight:600}
+.sq-msg{min-height:270px;font-size:15px}.sq-info{min-height:130px;font-size:15px}
+.sq-card{width:100%;max-width:340px;height:auto;border-radius:10px;display:block;margin:10px 0}
+.sq-lab{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,68px);gap:6px;align-items:center;margin-top:6px;font-size:15px}.sq-lab input{padding:8px 6px}.sq-labh{font-size:13px;color:var(--soft)}
+.c-Quoted{background:#fce5cd;color:#7a3b00}.c-Accepted{background:#d9ead3;color:#274e13}.c-Printed{background:#d9d2e9;color:#3b2a6b}.c-Declined{background:#e6e0d4;color:#4a3a2a}
+@media(max-width:700px){.sq-kid{grid-template-columns:minmax(0,1fr)}.sq-kid .show svg{max-height:120px}}
+/* The full gang sheet */
+#sqz{width:min(1200px,96vw);height:94vh;height:94dvh;max-width:none;max-height:none;border:0;border-radius:12px;padding:14px;background:var(--bg);color:var(--ink)}
+#sqz[open]{display:flex;flex-direction:column;gap:10px}#sqz::backdrop{background:rgba(20,10,4,.75)}
+.sqz-head{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center}.sqz-head h2{margin:0;font-size:22px}
+.sqz-bar{display:flex;flex-wrap:wrap;gap:6px}.sqz-bar:empty{display:none}.sqz-bar [aria-pressed=true]{background:var(--wine);color:#fff}
+.sqz-view{flex:1;min-height:0;overflow:auto;background:#7d8785;border-radius:8px;padding:10px;display:flex}.sqz-view svg{margin:auto;flex:none;background:#dfe5e6;box-shadow:0 2px 10px rgba(0,0,0,.4);cursor:zoom-in}.sqz-view.in svg{cursor:zoom-out}
+.sqz-list{font-size:14px;max-height:5.2em;overflow:auto}

@@ -18,6 +18,7 @@ function busy(t) { $('#busy').hidden = !t; if (t) $('#busyt').textContent = t; }
 let token = ''; try { token = localStorage.getItem(KEY) || ''; } catch (e) {}
 let D = null;                 // everything from admin_load
 let tab = 'home', filter = 'Open', search = '', icat = 'all', igrp = '', garea = 'sublimation', gdraft = null, showTest = false, installed = false, dev = '';
+const School = window.SchoolScreen;   // school.js: back to school quotes
 let deferredInstall = null;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -84,7 +85,7 @@ async function load(first) {
     if (token && !D) $('#main').innerHTML = `<div class="err">Could not load: ${esc(e.message)}</div><button class="btn" data-reload>Try again</button>`;
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && D && token && !$('#sheet').classList.contains('open')) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D && token && !$('#sheet').classList.contains('open') && !$('#sqz').open && !School.busy()) load(); });
 
 const isTest = o => /^TEST-/.test(o.no) || /^TEST/.test(o.status);
 const plain = s => String(s || '').replace(/^TEST\s*/, '').replace(/^\(ignore\)$/, 'New');
@@ -104,12 +105,12 @@ const groupsFor = a => (D.groups && D.groups[a]) || [];
 const media = u => u;   // site photos (/img/...) or Drive links
 
 /* ---------------- screens ---------------- */
-const ICONS = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', orders: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>', items: '<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>', disc: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>' };
-const TABS = [['home', 'Today'], ['orders', 'Orders'], ['items', 'Items'], ['disc', 'Discounts'], ['more', 'More']];
+const ICONS = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', orders: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>', school: '<path d="M12 4L2 9l10 5 10-5z"/><path d="M6 11.5V17c3.5 2.6 8.5 2.6 12 0v-5.5M22 9v6"/>', items: '<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>', disc: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>' };
+const TABS = [['home', 'Today'], ['orders', 'Orders'], ['school', 'School'], ['items', 'Items'], ['disc', 'Discounts'], ['more', 'More']];
 function nav() {
-  const open = D ? D.orders.filter(o => !isTest(o) && !DONE.test(st(o))).length : 0;
-  $('#nav').innerHTML = `<div class="brand"><img src="/shop/icon-192.png" alt=""><b>Aurora</b></div>` + TABS.map(([k, t]) =>
-    `<button data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-current="${tab === k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${t}${k === 'orders' && open ? `<span class="n">${open}</span>` : ''}</button>`).join('') +
+  const open = D ? D.orders.filter(o => !isTest(o) && !DONE.test(st(o))).length : 0, count = { orders: open, school: School.newCount() };
+  $('#nav').innerHTML = `<div class="brand"><img src="/shop/icon-192.png" alt=""><b>Aurora</b></div>` + TABS.filter(([k]) => k !== 'school' || (D && D.school)).map(([k, t]) =>
+    `<button data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-current="${tab === k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${t}${count[k] ? `<span class="n">${count[k]}</span>` : ''}</button>`).join('') +
     `<div class="who">Signed in as<br>${esc(D ? D.me.email : '')}</div>`;
 }
 function row(o) {
@@ -131,6 +132,7 @@ function home() {
    <button class="stat s-ready" data-f="Ready"><b>${n('Ready')}</b><span>Ready to collect or send</span></button>
   </div>
   <div class="card money"><div><b>${R(thisMonth.reduce((a, o) => a + o.paid, 0))}</b><span>Paid in ${now.toLocaleDateString('en-ZA', { month: 'long' })}</span></div><div><b>${thisMonth.length}</b><span>Paid orders this month</span></div><div><b>${R(real.filter(needs.Waiting).reduce((a, o) => a + o.due, 0))}</b><span>Waiting for EFT</span></div><div><b>${D.items.filter(i => i.show).length}</b><span>Items on the website</span></div></div>
+  ${School.newCount() ? `<p><button type="button" class="btn main" data-tab="school">${School.newCount()} new school quote${School.newCount() === 1 ? '' : 's'} to price</button></p>` : ''}
   <h2>Needs you</h2><div class="list">${todo.map(row).join('') || '<p class="empty">Nothing waiting. Well done!</p>'}</div>`;
 }
 function ordersView() {
@@ -301,8 +303,10 @@ function pwPanel(first) {
 }
 function render() {
   if (!D) return;
+  if (tab === 'school' && !D.school) tab = 'home';
   nav();
-  $('#main').innerHTML = { home, orders: ordersView, items: itemsView, disc: discView, more: moreView }[tab]();
+  $('#main').innerHTML = { home, orders: ordersView, school: School.view, items: itemsView, disc: discView, more: moreView }[tab]();
+  if (tab === 'school') School.after();
   const q = $('#q');
   if (q) q.oninput = () => { search = q.value; const p = q.selectionStart; render(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
 }
@@ -536,5 +540,7 @@ $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' && !pic
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pickBusy) close(); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/shop/sw.js', { scope: '/shop/' }).catch(() => {});
+window.AuroraShop = { get D() { return D; }, api, toast, busy, render };   // for school.js
+if (location.hash === '#school') tab = 'school';   // the link in the quote email
 if (token) load(true); else showLogin();
 })();

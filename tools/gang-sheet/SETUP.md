@@ -97,3 +97,12 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - **Items** (the gifts on the website) live in the **Items** tab; photos and videos in Drive folder **Aurora website items** (shared "anyone with the link can view", so the website can show them). The website reads them live (`?action=items`, cached 10 minutes, cleared on every change in the app), so no Netlify deploy is needed. The main page shows the 12 newest items ticked "main"; each service page shows every item ticked for it.
 - First time: run **setupItems** in the editor. It makes the Items tab with the gifts that were on the website on 15 Dec 2026.
 - The notice board: Settings rows `notice_on`, `notice_title`, `notice_text` (set from the app). Empty title and text = the notice built into the page.
+
+## Back to school quotes (/back-to-school/)
+
+- Customers fill in what each child needs; the request goes to the **School quotes** tab (created with the first request), an email to the shop, and the **School** screen of the shop app.
+- **Open or close the page:** shop app > School > switch at the top. No deploy needed. When open, the main page also shows a link to it (within about 10 minutes). When closed, visitors see a "not open yet" note.
+- **Test link:** `/back-to-school/?test=1` works even when the page is closed. Those requests are numbered `TEST-BS-...`.
+- **Prices and label sizes:** shop app > School > Prices and sizes. They are kept in the Script Property `SCHOOL_SETTINGS`, not in the Settings tab, because that tab is sent to the website.
+- Timetable pictures: Drive > *Aurora school quotes*.
+- Code: `back-to-school/core.js` (labels and tags, shared), `back-to-school/page.js` (customer form), `shop/school.js` (Michelle's screen), `shop/quote-engine.js` (fits labels on sheets), last block of `apps-script.gs`.
