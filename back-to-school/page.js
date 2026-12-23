@@ -4,7 +4,7 @@
    test link (?test=1) and Netlify previews show the form, and requests from there are marked TEST. */
 (() => {
 'use strict';
-const { esc, GROUP_HINT, TAGS, ACRYLIC, FONTS, newKid, nameSize, labelSvg, subjects, itemsOf, tagsOf, withSizes, forgetWidths } = window.AuroraSchool;
+const { esc, GROUP_HINT, TAGS, ACRYLIC, FONTS, newSub, newKid, nameSize, labelSvg, subTags, subjects, itemsOf, tagsOf, withSizes, forgetWidths } = window.AuroraSchool;
 const GANG = window.AURORA_GANG || {}, API = GANG.ORDER_API;
 const TEST = GANG.PREVIEW || /[?&]test=1\b/.test(location.search);
 const $ = id => document.getElementById(id);
@@ -13,11 +13,13 @@ const CARDS = [['pencils', 'pencil'], ['eraser', 'small'], ['ruler', 'ruler'], [
 const newOrder = () => ({ kids: [newKid()], c: { name: '', phone: '', email: '', need: new Date() < new Date(2027, 0, 13) ? '2027-01-13' : '', delivery: '', address: '', notes: '' } });
 let DELIVERY = ['Collect in SW5, Vanderbijlpark'];
 const S = { cfg: { labels: withSizes() }, order: newOrder(), kid: 0 };
+/* A form saved before each subject had its own colours: give every subject the colours that were typed. */
+const oldSubs = k => !k.subs && k.subjects ? { subs: subjects(k).map(n => newSub(n, ...(k.tagCol?.subject || []))) } : {};
 /* The form is kept in this browser until it is sent, so a refresh loses nothing. */
 let saveT; const saveNow = () => { clearTimeout(saveT); saveT = 0; try { localStorage.setItem(KEY, JSON.stringify(S.order)); } catch (e) {} };
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }
 addEventListener('pagehide', () => { if (saveT) saveNow(); });
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.kids && o.kids.length) { S.order = { kids: o.kids.map(k => ({ ...newKid(), ...k })), c: { ...newOrder().c, ...o.c } }; } } catch (e) {}
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.kids && o.kids.length) { S.order = { kids: o.kids.map(k => ({ ...newKid(), ...oldSubs(k), ...k })), c: { ...newOrder().c, ...o.c } }; } } catch (e) {}
 
 const kid = () => S.order.kids[S.kid];
 const btns = (key, list, cur) => `<div class="opts">${list.map(([html, name], i) => `<button type="button" data-set="${key}" data-v="${i}" aria-pressed="${i === cur}">${html}${esc(name)}</button>`).join('')}</div>`;
@@ -29,6 +31,17 @@ function drawTabs() {
 const hintHtml = l => esc(l.hint) + (l.bold ? `. <strong>${esc(l.bold)}</strong> ${esc(l.then)}.` : '');
 const tagRow = t => `<div class="item"><div class="pic"><img src="/back-to-school/img/${t.img}.jpg" alt=""></div><div><b>${t.name}</b><span>${t.hint}</span></div>${stepper('tags', t.id, kid().tags[t.id] || 0, t.name)}</div>`;
 const colourBoxes = (k, t) => `<div class="tcol">${t.c.map((c, i) => `<label>${i ? 'Colour of the ' + c : 'Choose the background colour'}<input id="tc-${t.id}-${i}" data-tc="${t.id}" data-i="${i}" maxlength="30" value="${esc(k.tagCol[t.id]?.[i])}" placeholder="${i ? 'e.g. white' : 'e.g. pink'}" autocomplete="off"></label>`).join('')}</div>`;
+function drawSubs() {
+  const subs = kid().subs, box = (i, f, lab, ph) => `<label>${lab}<input id="sub-${i}-${f}" data-sub="${i}" data-f="${f}" maxlength="${f === 'name' ? 40 : 30}" value="${esc(subs[i][f])}" placeholder="${ph}" autocomplete="off"></label>`;
+  $('subs').innerHTML = subs.map((s, i) => `<div class="subrow" role="group" aria-label="Subject ${i + 1}">${box(i, 'name', 'Subject', 'e.g. English')}${box(i, 'bg', 'Background colour', 'e.g. pink')}${box(i, 'col', 'Colour of the subject', 'e.g. white')}${subs.length > 1 ? `<button type="button" class="link" data-delsub="${i}" aria-label="Remove subject ${i + 1}">Remove</button>` : ''}</div>`).join('');
+  countSubs();
+}
+/* One row is one tag. The subjects also go on the book labels. */
+function countSubs() {
+  const k = kid(), list = subTags(k), n = list.length;
+  k.subjects = [...new Set(list.map(s => s.name.trim()))].join(', '); k.tags.subject = n;
+  $('subn').textContent = n === 1 ? '1 tag' : n + ' tags'; $('addSub').textContent = n ? '+ Add another subject' : '+ Add a subject';
+}
 function drawKid() {
   const k = kid();
   $('kid').innerHTML = `
@@ -61,8 +74,10 @@ function drawKid() {
     <h4>Bag tag: choose your style</h4>
     <div class="styles">${TAGS.filter(t => /^bag[LN]$/.test(t.id)).map(t => `<div class="style ${k.tags[t.id] ? 'on' : ''}" data-style="${t.id}"><button type="button" class="ph" data-choose="${t.id}" aria-pressed="${!!k.tags[t.id]}"><img src="/back-to-school/img/${t.img}.jpg" alt="${t.alt}"><b>${t.title}</b><span>${t.hint}</span></button>${stepper('tags', t.id, k.tags[t.id] || 0, t.name)}${colourBoxes(k, t)}</div>`).join('')}</div>
     <h4>Subject tags</h4>
-    ${TAGS.filter(t => t.id === 'subject').map(t => tagRow(t) + colourBoxes(k, t)).join('')}
-    <label>Which subjects? Put a comma between each subject<input id="ksub" data-k="subjects" value="${esc(k.subjects)}" placeholder="e.g. English, Maths, Life Skills" autocomplete="off"></label>
+    ${TAGS.filter(t => t.id === 'subject').map(t => `<div class="item"><div class="pic"><img src="/back-to-school/img/${t.img}.jpg" alt=""></div><div><b>${t.name}</b><span>${t.hint}</span></div><b id="subn" aria-live="polite"></b></div>`).join('')}
+    <p class="hint">Add one subject at a time and choose the colours for each one. You can add as many as you like.</p>
+    <div id="subs"></div>
+    <button type="button" class="btn2" id="addSub" style="margin-top:12px"></button>
   </div>
   <div class="paper"><h3>4. Timetables</h3>
     <p class="hint"><b>Good to know:</b> acrylic is stronger than wood, and it is waterproof.</p>
@@ -74,7 +89,7 @@ function drawKid() {
     <div class="up"><b>Your timetable</b><div class="uprow"><label class="btn2" for="tpic">${k.timePic ? 'Change the picture' : 'Upload your timetable'}</label><input id="tpic" type="file" accept="image/*">${k.timePic ? `<img src="${k.timePic}" alt="Your timetable"><button type="button" class="link" id="tdel">Remove</button>` : ''}</div>
       <p class="hint" id="tnote"><b>Please note:</b> the image should be clear and readable.</p></div>
   </div>`;
-  drawPics();
+  drawSubs(); drawPics();
 }
 function drawPics() {
   const k = kid();
@@ -98,7 +113,7 @@ function drawCustomer() {
   document.querySelectorAll('[data-c]').forEach(e => e.value = S.order.c[e.dataset.c] || '');
   drawTabs(); drawKid(); drawWhen();
 }
-/* Set how many of a tag from elsewhere on the form: a typed colour means one tag, typed subjects mean one tag each. */
+/* Set how many of a tag from elsewhere on the form: a typed colour means one tag. */
 function putTag(id, n) { $('n-tags-' + id).value = setCount('tags', id, n); }
 function setCount(kind, id, n) {
   n = Math.max(0, Math.min(500, Math.round(n) || 0)); const k = kid();
@@ -119,6 +134,8 @@ $('page').addEventListener('click', e => {
     k[d.set] = +d.v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
     drawPics();
   }
+  else if (b.id === 'addSub') { const empty = k.subs.findIndex(s => !s.name.trim()); if (empty < 0) { k.subs.push(newSub()); drawSubs(); } $(`sub-${empty < 0 ? k.subs.length - 1 : empty}-name`).focus(); }
+  else if (d.delsub) { k.subs.splice(+d.delsub, 1); drawSubs(); drawPics(); $('addSub').focus(); }
   else if (b.id === 'tdel') { k.timePic = ''; const y = scrollY; drawKid(); scrollTo(0, y); }
   else return;
   save();
@@ -126,15 +143,23 @@ $('page').addEventListener('click', e => {
 $('page').addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (t.id === 'konly') { kid().nameOnly = t.checked; $('themeBox').hidden = t.checked; drawPics(); save(); }
-  else if (d.tc) { (kid().tagCol[d.tc] ||= ['', ''])[d.i] = t.value; if (t.value.trim() && d.tc !== 'subject' && !kid().tags[d.tc]) { putTag(d.tc, 1); drawPics(); } save(); }
+  else if (d.tc) { (kid().tagCol[d.tc] ||= ['', ''])[d.i] = t.value; if (t.value.trim() && !kid().tags[d.tc]) { putTag(d.tc, 1); drawPics(); } save(); }
+  else if (d.sub) { kid().subs[d.sub][d.f] = t.value; if (d.f === 'name') { countSubs(); drawPics(); } save(); }
   else if (d.k) {
     kid()[d.k] = t.value; if (d.k === 'name') { drawTabs(); document.querySelectorAll('.three input').forEach(x => x.placeholder = t.value || 'Same name'); }
-    if (d.k === 'subjects') putTag('subject', subjects(kid()).length);
     drawPics(); save();
   }
   else if (d.kind) { setCount(d.kind, d.id, +t.value); drawPics(); save(); }
   else if (d.own) { kid().own[d.own] = d.own === 'what' ? t.value : Math.min(2000, +t.value || 0) || ''; save(); }
   else if (d.c) { S.order.c[d.c] = t.value; if (d.c === 'delivery' || d.c === 'need') { drawWhen(); } save(); }
+});
+/* Several subjects typed in one box: a row for each. The cursor still goes to the box that was tapped. */
+$('page').addEventListener('focusout', e => {
+  const d = e.target.dataset, to = e.relatedTarget?.id;
+  if (d.f !== 'name' || !e.target.isConnected || !e.target.value.includes(',')) return;
+  const subs = kid().subs, s = subs[d.sub], list = s.name.split(',').map(x => x.trim()).filter(Boolean);
+  subs.splice(+d.sub, 1, ...(list.length ? list : ['']).map(n => newSub(n, s.bg, s.col)));
+  setTimeout(() => { drawSubs(); drawPics(); save(); if (to) $(to)?.focus(); });
 });
 /* The timetable picture: kept large enough to read, on white, as a JPEG. */
 $('page').addEventListener('change', e => {
@@ -161,7 +186,11 @@ $('send').onclick = async () => {
   if (own >= 0) { S.kid = own; drawTabs(); drawKid(); return fail('Please fill in the width and height for your own size (at least 5 mm).', 'own-w'); }
   const big = o.kids.findIndex(k => k.own.n && (Math.min(k.own.w, k.own.h) > 290 || Math.max(k.own.w, k.own.h) > 990));
   if (big >= 0) { S.kid = big; drawTabs(); drawKid(); return fail('Your own size is too big. The biggest sticker we can print is 290 × 990 mm.', 'own-w'); }
-  for (let i = 0; i < o.kids.length; i++) for (const t of TAGS) if (t.c && o.kids[i].tags[t.id]) for (const j of [0, 1]) if (!o.kids[i].tagCol[t.id]?.[j]?.trim()) { S.kid = i; drawTabs(); drawKid(); return fail(`Please give the two colours for ${o.kids[i].name.trim()}'s ${t.id === 'subject' ? 'subject tags, or make the number 0' : 'bag tag'}.`, `tc-${t.id}-${j}`); }
+  for (let i = 0; i < o.kids.length; i++) for (const t of TAGS) if (t.c && t.id !== 'subject' && o.kids[i].tags[t.id]) for (const j of [0, 1]) if (!o.kids[i].tagCol[t.id]?.[j]?.trim()) { S.kid = i; drawTabs(); drawKid(); return fail(`Please give the two colours for ${o.kids[i].name.trim()}'s bag tag.`, `tc-${t.id}-${j}`); }
+  for (let i = 0; i < o.kids.length; i++) for (const [j, s] of o.kids[i].subs.entries()) {
+    const gap = s.name.trim() || s.bg.trim() || s.col.trim() ? ['name', 'bg', 'col'].find(f => !s[f].trim()) : '';
+    if (gap) { S.kid = i; drawTabs(); drawKid(); return fail(gap === 'name' ? `Please fill in the subject for ${o.kids[i].name.trim()}'s tag, or clear its colours.` : `Please give the two colours for ${o.kids[i].name.trim()}'s ${s.name.trim()} tag.`, `sub-${j}-${gap}`); }
+  }
   if (!o.c.name.trim()) return fail('Please fill in your name.', 'cname');
   if (o.c.phone.replace(/\D/g, '').length < 10) return fail('Please fill in your full WhatsApp number.', 'cphone');
   if (/PUDO/.test(o.c.delivery) && !o.c.address.trim()) return fail('Please tell us where to deliver.', 'caddr');
@@ -171,7 +200,7 @@ $('send').onclick = async () => {
   let no = '';
   try {
     if (!API) throw new Error('The page is not connected.');
-    const order = { kids: o.kids.map(({ timePic, ...k }) => k), c: o.c };
+    const order = { kids: o.kids.map(({ timePic, ...k }) => ({ ...k, subs: subTags(k) })), c: o.c };
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'school_quote', test: TEST, site: $('cweb').value, order, pics: o.kids.map(k => k.timePic || '') }) });
     const j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error), { told: true }); no = j.no;
   } catch (e) {

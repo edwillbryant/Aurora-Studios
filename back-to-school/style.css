@@ -69,6 +69,9 @@ input:not([type=checkbox]),select,textarea{display:block;width:100%;margin-top:4
 .load{color:var(--parch);text-align:center;padding:20vh 0}.web{position:absolute;left:-9999px}
 .msg{padding-block:40px}.msg .paper{max-width:680px;margin:0 auto;text-align:center}.msg h1{font:400 52px/1.05 var(--script);color:var(--wine)}.msg p{margin:12px 0}
 .foot{padding-block:30px 40px;text-align:center;color:var(--parch)}.foot img{margin:0 auto 10px}.foot p{margin:4px 0}.btn:disabled{opacity:.6;cursor:default}
+/* Subject tags: a row for each subject */
+.subrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 64px;gap:0 12px;align-items:end;border-bottom:1px solid var(--edge);padding-bottom:12px}.subrow .link{min-height:46px;padding:0}#subn{white-space:nowrap}
+@media(max-width:700px){.subrow{grid-template-columns:repeat(2,minmax(0,1fr))}.subrow label:first-child{grid-column:1/-1}.subrow .link{grid-column:1/-1;justify-self:start;min-height:40px}}
 /* Adverts page (/back-to-school/products/) */
 .lead{color:var(--parch);text-align:center;max-width:56ch;margin:0 auto;font-size:18px;text-shadow:0 1px 4px rgba(0,0,0,.8)}.mid{text-align:center;margin:22px 0}
 .ad{display:flex;flex-direction:column}.ad img,.ad video{display:block;width:100%;height:auto;aspect-ratio:1100/982;object-fit:contain}.adpic{position:relative;display:block;width:100%}.adbadge{position:absolute;left:8px;top:8px;background:var(--wine);color:#fff;padding:3px 10px;border-radius:4px;font-size:14px}.ad .adprice{color:var(--wine);font-weight:700}.ad .btn{margin:auto 4px 0;font-size:17px;min-height:44px}.ad p{margin-bottom:12px}.adpic{border:0;padding:0;background:none;cursor:zoom-in}

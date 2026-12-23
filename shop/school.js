@@ -5,7 +5,7 @@
    saved to the "School quotes" tab a moment after she stops typing. */
 window.SchoolScreen = (() => {
 'use strict';
-const { esc, TAGS, ACRYLIC, FONTS, labelSvg, label, subjects, ownLabel, itemsOf, labelOf, tagsOf, nameFor, withSizes, forgetWidths } = window.AuroraSchool;
+const { esc, TAGS, ACRYLIC, FONTS, labelSvg, label, subTags, subjects, ownLabel, itemsOf, labelOf, tagsOf, nameFor, withSizes, forgetWidths } = window.AuroraSchool;
 const app = () => window.AuroraShop, data = () => app().D && app().D.school;
 const $ = id => document.getElementById(id);
 const PAGE = 'https://aurorastudiosvaal.co.za/back-to-school/';
@@ -60,11 +60,12 @@ function kidRows(cfg, k) {
 }
 const hasTime = k => TAGS.some(t => /^time/.test(t.id) && k.tags[t.id]);
 const otherNames = k => [['Stationery', k.nameStat], ['Lunch boxes and bottles', k.nameLunch], ['3D tag', k.nameTag]].filter(([, n]) => n.trim() && n.trim() !== k.name.trim());
-const showSubjects = k => k.subjects && (k.q.book || k.tags.subject);
+const showSubjects = k => k.subjects && (k.q.book || (k.tags.subject && !subTags(k).length));
+const subLines = k => subTags(k).map(s => `${s.name.trim()}: ${s.bg.trim().toLowerCase() || 'colour not given'} background, ${s.col.trim().toLowerCase() || 'colour not given'} subject`);
 /* What to print on a tag: "A with Annie across it, letter pink, name white" */
 function tagText(k, t) {
   if (t.id === 'timeC') return ACRYLIC.filter(([c]) => k.acr?.[c]).map(([c]) => `${k.acr[c]} ${c.toLowerCase()}`).join(', ');
-  if (!t.c) return ''; const n = nameFor(k, 'tag'), c = k.tagCol[t.id] || [];
+  if (!t.c || (t.id === 'subject' && subTags(k).length)) return ''; const n = nameFor(k, 'tag'), c = k.tagCol[t.id] || [];
   return (t.id === 'bagL' ? `${[...n][0]?.toUpperCase()} with ${n} across it, ` : t.id === 'bagN' ? n + ', ' : '') + t.c.map((x, i) => `${x} ${(c[i] || '').trim().toLowerCase() || 'colour not given'}`).join(', ');
 }
 const low = s => s[0] === '3' ? s : s.toLowerCase();
@@ -75,7 +76,7 @@ function message(q, r) {
     otherNames(k).forEach(([w, n]) => L.push(`${w}: ${n.trim()}`));
     if (showSubjects(k)) L.push(`Subjects: ${k.subjects}`);
     kidRows(r.cfg, k).forEach(([l, n]) => L.push(`• ${n} × ${n === 1 ? l.one : l.many} (${l.w} × ${l.h} mm)`));
-    TAGS.forEach(t => { const n = k.tags[t.id], x = n && tagText(k, t); if (n) L.push(`• ${n} × ${low(n > 1 ? t.many : t.name)}${x ? ` (${x})` : ''}`); });
+    TAGS.forEach(t => { const n = k.tags[t.id], x = n && tagText(k, t); if (n) L.push(`• ${n} × ${low(n > 1 ? t.many : t.name)}${x ? ` (${x})` : ''}`); if (n && t.id === 'subject') subLines(k).forEach(s => L.push('   - ' + s)); });
     if (hasTime(k) && !q.pics[ki]) L.push('Timetable: please send us a clear picture of it when you have the information.');
     L.push('');
   });
@@ -143,7 +144,7 @@ function detailView(q) {
     <dl class="sq-facts">${fact('Needed by', need)}${fact('WhatsApp', o.c.phone)}${fact('Email', o.c.email)}${fact('Delivery', o.c.delivery + (o.c.address ? ': ' + o.c.address : ''))}${fact('Note', o.c.notes)}</dl></div>
   ${o.kids.map((k, ki) => { const rows = kidRows(r.cfg, k), big = rows.length ? rows.reduce((a, b) => b[0].w * b[0].h > a[0].w * a[0].h ? b : a)[0] : r.cfg.labels[0]; return `<div class="card sq-kid"><div class="show">${labelSvg(k, big, subjects(k)[0])}</div><div><h3>${esc(k.name)}</h3>
     <dl class="sq-facts">${otherNames(k).map(([w, n]) => fact('Name on: ' + w, n)).join('')}${fact('Theme', k.nameOnly ? 'Only the name, no image' : k.theme || 'Not given, please ask')}${fact('Colour theme', k.colours || 'Not given, please ask')}${fact('Lettering', `${FONTS[k.font][0]} (${FONTS[k.font][1]})`)}${fact('Grade and extra info', k.grade)}${showSubjects(k) ? fact('Subjects', k.subjects) : ''}</dl>
-    <table><tr><th>Label</th><th>Size (mm)</th><th>How many</th></tr>${rows.map(([l, n]) => `<tr><td>${esc(l.name)}</td><td>${l.w} × ${l.h}</td><td>${n}</td></tr>`).join('')}${TAGS.filter(t => k.tags[t.id]).map(t => `<tr><td>${esc(t.name)}${tagText(k, t) ? `<br><small>${esc(tagText(k, t))}</small>` : ''}</td><td>${/^time/.test(t.id) ? 'Timetable' : 'Tag'}</td><td>${k.tags[t.id]}</td></tr>`).join('')}</table>
+    <table><tr><th>Label</th><th>Size (mm)</th><th>How many</th></tr>${rows.map(([l, n]) => `<tr><td>${esc(l.name)}</td><td>${l.w} × ${l.h}</td><td>${n}</td></tr>`).join('')}${TAGS.filter(t => k.tags[t.id]).map(t => `<tr><td>${esc(t.name)}${(t.id === 'subject' && subTags(k).length ? subLines(k) : [tagText(k, t)]).filter(Boolean).map(x => `<br><small>${esc(x)}</small>`).join('')}</td><td>${/^time/.test(t.id) ? 'Timetable' : 'Tag'}</td><td>${k.tags[t.id]}</td></tr>`).join('')}</table>
     ${q.pics[ki] ? `<div class="sq-time" data-sq-pic="${ki}"><p class="note">Loading the timetable picture…</p></div>` : hasTime(k) ? '<p class="sq-warn">No timetable picture yet. The message asks the customer for it.</p>' : ''}</div></div>`; }).join('')}
   ${r.sheets.length ? `<div class="card"><h2>Print on ${esc(sheetNames(r.sheets))}</h2><p class="note" style="margin:0">The cheapest mix of sheets that fits all ${r.items.length} labels, with ${r.cfg.gap} mm between labels and a ${r.cfg.margin} mm border.</p>${sheetSvgs(q, r.sheets, Math.min(1, 460 / Math.max(...r.sheets.map(b => b.size.h))), 'm')}</div>` : ''}
   ${r.tooBig.length ? `<p class="sq-warn">${r.tooBig.length} label${r.tooBig.length === 1 ? ' is' : 's are'} too big for any gang sheet and not in the price.</p>` : ''}

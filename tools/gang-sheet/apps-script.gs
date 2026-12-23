@@ -1437,7 +1437,10 @@ function schoolClean_(o) {
     const acrN = Object.keys(acr).reduce((s, c) => s + acr[c], 0);
     if (acrN) tags.timeC = acrN; else delete tags.timeC;
     ['bagL', 'bagN', 'subject'].forEach(id => { const c = (k.tagCol || {})[id]; if (tags[id] && c) col[id] = [t(c[0], 30), t(c[1], 30)]; });
-    return { name: t(k.name, 28), nameStat: t(k.nameStat, 28), nameLunch: t(k.nameLunch, 28), nameTag: t(k.nameTag, 28), grade: t(k.grade, 60), subjects: t(k.subjects, 200),
+    // Subject tags: one row per tag, each with its own two colours. [{ name, bg, col }]
+    const subs = Array.isArray(k.subs) ? k.subs.slice(0, 40).map(s => ({ name: t((s || {}).name, 40), bg: t((s || {}).bg, 30), col: t((s || {}).col, 30) })).filter(s => s.name) : null;
+    if (subs) { delete col.subject; if (subs.length) tags.subject = subs.length; else delete tags.subject; }
+    return { name: t(k.name, 28), nameStat: t(k.nameStat, 28), nameLunch: t(k.nameLunch, 28), nameTag: t(k.nameTag, 28), grade: t(k.grade, 60), subjects: t(k.subjects, 400), subs: subs || [],
       theme: t(k.theme, 120), nameOnly: k.nameOnly === true, colours: t(k.colours, 80), font: Math.min(3, n(k.font)), q: pick(k.q, Object.keys(SCHOOL_LABELS)), tags: tags, acr: acr, tagCol: col,
       own: { w: Math.min(990, n(own.w) ? Number(own.w) : 0), h: Math.min(990, Number(own.h) || 0), n: n(own.n), what: t(own.what, 60) } };
   });
@@ -1481,7 +1484,8 @@ function schoolQuote_(o) {
     MailApp.sendEmail({ to: SHOP_EMAIL, replyTo: validEmail_(c.email) ? c.email : SHOP_EMAIL, subject: c.name.trim() + ' - ' + no + ' (back to school quote)',
       htmlBody: (test ? '<p style="color:#b45309"><b>TEST REQUEST: sent from the test link.</b></p>' : '') + '<p><b>New back to school request ' + no + '</b></p>' +
         '<p>' + esc_(c.name) + line('WhatsApp', c.phone) + line('Email', c.email) + line('Delivery', c.delivery + (c.address ? ': ' + c.address : '')) + line('Needed by', c.need) + line('Note', c.notes) + '</p>' +
-        '<p>' + order.kids.map(k => '<b>' + esc_(k.name) + '</b>: ' + (count(k, 'q') + k.own.n) + ' labels, ' + count(k, 'tags') + ' tags and timetables').join('<br>') + '</p>' +
+        '<p>' + order.kids.map(k => '<b>' + esc_(k.name) + '</b>: ' + (count(k, 'q') + k.own.n) + ' labels, ' + count(k, 'tags') + ' tags and timetables' +
+          k.subs.map(s => '<br>&nbsp;&nbsp;Subject tag ' + esc_(s.name) + ': ' + esc_(s.bg || 'colour not given') + ' background, ' + esc_(s.col || 'colour not given') + ' subject').join('')).join('<br>') + '</p>' +
         '<p><a href="' + SITE + '/shop/#school">Open the quote in the shop app</a> to see the gang sheet, set the price and send it on WhatsApp.</p>' });
   } catch (err) { console.warn('School email ' + no + ': ' + err.message); }
   return { ok: true, no: no };
