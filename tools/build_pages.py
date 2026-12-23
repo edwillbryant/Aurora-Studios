@@ -99,7 +99,8 @@ def llms_txt(src):
            "- Festive closure: 16 December 2026 until 5 January 2027",
            "- The gifts and prices on the website are examples and starting prices, not the full range. Custom requests are welcome.", "", "## Services", ""]
     out += [f"- [{service}]({SITE}/{slug}/): {desc}" for slug, _, desc, service, _ in PAGES.values()]
-    out += [f"- [UV DTF gang sheet builder]({SITE}/uv-dtf-printing/gang-sheet/): upload designs, arrange them on a sheet, see the price and order online."]
+    out += [f"- [UV DTF gang sheet builder]({SITE}/uv-dtf-printing/gang-sheet/): upload designs, arrange them on a sheet, see the price and order online.",
+            f"- [Terms and conditions]({SITE}/terms/): payment, delivery, cancellations, returns and refunds, and privacy."]
     for head, html in [("General questions", main_faq)] + [(v[3], section(src, k).group(0)) for k, v in PAGES.items()]:
         out += ["", f"## {head}" + ("" if head == "General questions" else ": questions"), ""]
         for q, a in faqs(html):
@@ -164,6 +165,7 @@ def main():
         print("wrote", out.relative_to(ROOT))
     # extra hand-written pages (not built from index.html)
     urls.append((f"{SITE}/uv-dtf-printing/gang-sheet/", "0.7"))
+    urls.append((f"{SITE}/terms/", "0.3"))
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u, p in urls:

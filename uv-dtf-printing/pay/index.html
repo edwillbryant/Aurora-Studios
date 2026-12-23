@@ -249,7 +249,7 @@ function showCheckout(j, alert, pick) {
         <div class="bd">${bankTable(j)}<p class="muted" style="margin:8px 0 0">EFTs from other banks can take 1 to 2 working days to clear.</p></div></div>
     </div>
     <div class="note"><b>Please note:</b> we only start printing once your payment has been received in full. Orders that aren't paid in full are not printed.</div>
-    <label class="agree"><input type="checkbox" id="agree"><span>I understand that my gang sheet will only be printed once the full amount of <b>${R(j.due)}</b> has been paid.</span></label>
+    <label class="agree"><input type="checkbox" id="agree"><span>I understand that my gang sheet will only be printed once the full amount of <b>${R(j.due)}</b> has been paid, and I agree to the <a href="/terms/" target="_blank" rel="noopener">terms and conditions</a>.</span></label>
     <button type="button" class="btn" id="go" disabled></button>
     <p class="err" id="err" role="alert"></p>
     ${foot()}`;
