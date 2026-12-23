@@ -27,7 +27,9 @@ const TAGS = [
 const ACRYLIC = [['Blue', '#0a3cae'], ['Pink', '#ef0a78'], ['Purple', '#7a2a9e'], ['Green', '#1f9d45'], ['Red', '#e01818']];   // the only colours Michelle has; clear is its own tag
 const FONTS = [['Rounded', 'Fredoka'], ['Chunky', 'Luckiest Guy'], ['Curly', 'Pacifico'], ['Handwriting', 'Patrick Hand']];
 
-const newKid = (name = '') => ({ name, nameStat: '', nameLunch: '', nameTag: '', grade: '', subjects: '', theme: '', nameOnly: false, colours: '', font: 0, q: {}, tags: {}, acr: {}, timePic: '', tagCol: {}, own: { w: '', h: '', n: 0, what: '' } });
+/* A subject tag: the subject, its background colour and the colour of the subject. One row is one tag. */
+const newSub = (name = '', bg = '', col = '') => ({ name, bg, col });
+const newKid = (name = '') => ({ name, nameStat: '', nameLunch: '', nameTag: '', grade: '', subjects: '', theme: '', nameOnly: false, colours: '', font: 0, q: {}, tags: {}, acr: {}, timePic: '', tagCol: {}, subs: [newSub()], own: { w: '', h: '', n: 0, what: '' } });
 /* ---------- Drawing a label (in mm) ---------- */
 const mctx = document.createElement('canvas').getContext('2d'), widths = {};
 function textW(t, font) { const k = font + '|' + t; if (!(k in widths)) { mctx.font = `600 100px "${font}"`; widths[k] = mctx.measureText(t).width / 100; } return widths[k] || .5; }
@@ -60,6 +62,7 @@ function label(k, l, subject) {
 }
 const labelSvg = (k, l, sub) => `<svg viewBox="0 0 ${l.w} ${l.h}" width="${l.w * 2.4}" height="${l.h * 2.4}" role="img" aria-label="${esc(k.name || 'Name')}: ${esc(l.name)}">${label(k, l, sub)}</svg>`;
 
+const subTags = k => (k.subs || []).filter(s => s.name.trim());   // none on quotes from before 24 December 2026
 const subjects = k => k.subjects.split(',').map(s => s.trim()).filter(Boolean);
 const ownLabel = k => ({ id: 'own', name: k.own.what || 'Own size', one: 'label in your own size', many: 'labels in your own size', w: +k.own.w || 0, h: +k.own.h || 0 });
 function itemsOf(o, cfg) {
@@ -76,5 +79,5 @@ const tagsOf = o => TAGS.map(t => ({ ...t, n: o.kids.reduce((s, k) => s + (k.tag
 /* The label list with Michelle's own sizes (and, in the shop app, prices): [{ id, w, h, price? }] */
 const withSizes = own => LABELS.map(l => ({ ...l, ...((own || []).find(x => x.id === l.id) || {}) }));
 const forgetWidths = () => { for (const k in widths) delete widths[k]; };   // after the lettering has loaded
-return { esc, LABELS, GROUP_HINT, TAGS, ACRYLIC, FONTS, newKid, nameFor, nameSize, label, labelSvg, subjects, ownLabel, itemsOf, labelOf, tagsOf, withSizes, forgetWidths };
+return { esc, LABELS, GROUP_HINT, TAGS, ACRYLIC, FONTS, newSub, newKid, nameFor, nameSize, label, labelSvg, subTags, subjects, ownLabel, itemsOf, labelOf, tagsOf, withSizes, forgetWidths };
 })();
