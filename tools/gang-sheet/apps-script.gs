@@ -1400,7 +1400,7 @@ const SCHOOL_FOLDER = 'Aurora school quotes';
 const SCHOOL_HEAD = ['Quote', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Needed by', 'Children', 'Labels', 'Tags and timetables', 'Status', 'Total (R)', 'Notes', 'Files', 'Data (do not edit)', 'Prices (do not edit)'];
 const SC = { no: 1, date: 2, status: 11, total: 12, files: 14, data: 15, edit: 16 };
 const SCHOOL_STATUS = ['New', 'Quoted', 'Accepted', 'Printed', 'Declined'];
-const SCHOOL_LABELS = { pencil: [50, 8], small: [35, 12], ruler: [90, 12], ruler30: [150, 12], book: [80, 45], case: [80, 40], lunch: [100, 60], bottle: [60, 80] };   // id: [width, height] in mm
+const SCHOOL_LABELS = { pencil: [50, 8], small: [35, 12], ruler: [90, 12], ruler30: [150, 12], book: [70, 70], case: [80, 40], lunch: [100, 60], bottle: [60, 80] };   // id: [width, height] in mm
 const SCHOOL_TAGS = ['bagL', 'bagN', 'subject', 'timeA', 'timeC', 'timeW'];
 const SCHOOL_ACRYLIC = ['Blue', 'Pink', 'Purple', 'Green', 'Red'];
 
@@ -1409,7 +1409,7 @@ function schoolSettings_() {
   try { s = JSON.parse(prop_('SCHOOL_SETTINGS') || '{}'); } catch (e) { console.warn('SCHOOL_SETTINGS: ' + e.message); }
   const num = (v, d) => v == null || v === '' || !isFinite(v) ? d : Math.max(0, Number(v));
   const own = s.labels || {}, tags = s.tags || {};
-  return { open: s.open === true, fee: num(s.fee, 50), gap: num(s.gap, 3),
+  return { open: s.open === true, fee: num(s.fee, 50), gap: num(s.gap, 3), paper: num(s.paper, null),   // paper: what she charges for one A4 page of sticker paper (book labels)
     labels: Object.keys(SCHOOL_LABELS).map(id => { const x = own[id] || {}; return { id: id, w: num(x.w, SCHOOL_LABELS[id][0]), h: num(x.h, SCHOOL_LABELS[id][1]), price: num(x.price, null) }; }),
     tags: SCHOOL_TAGS.reduce((o, id) => { o[id] = num(tags[id], null); return o; }, {}) };
 }
@@ -1462,7 +1462,7 @@ function schoolQuote_(o) {
   if (labels > 3000) return { ok: false, error: 'That is a very big order. Please send us a WhatsApp on 084 988 2977 so we can help you.' };
 
   const conf = config_();
-  const cfg = { gap: set.gap, margin: Number(conf.settings.margin_mm) || 5, fee: set.fee, delivery: deliveryFee_(conf.settings.delivery_options, c.delivery), labels: set.labels, tags: set.tags,
+  const cfg = { gap: set.gap, margin: Number(conf.settings.margin_mm) || 5, fee: set.fee, delivery: deliveryFee_(conf.settings.delivery_options, c.delivery), labels: set.labels, tags: set.tags, paper: set.paper,
     sizes: conf.sizes.map(s => ({ name: s.name, w: Math.round(s.width_cm * 10), h: Math.round(s.height_cm * 10), price: s.price })) };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   let no, dir = null; const pics = {};
@@ -1531,7 +1531,7 @@ function schoolPic_(o) {
   return { ok: true, pic: 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes()) };
 }
 function schoolSaveSettings_(s) {
-  const keep = { open: s.open === true, fee: s.fee, gap: Math.min(20, Number(s.gap) || 0), labels: {}, tags: {} };
+  const keep = { open: s.open === true, fee: s.fee, gap: Math.min(20, Number(s.gap) || 0), paper: s.paper, labels: {}, tags: {} };
   (s.labels || []).forEach(l => { if (SCHOOL_LABELS[l.id]) keep.labels[l.id] = { w: Math.max(5, Math.min(280, Number(l.w) || SCHOOL_LABELS[l.id][0])), h: Math.max(5, Math.min(280, Number(l.h) || SCHOOL_LABELS[l.id][1])), price: l.price }; });
   SCHOOL_TAGS.forEach(id => { keep.tags[id] = (s.tags || {})[id]; });
   props_().setProperty('SCHOOL_SETTINGS', JSON.stringify(keep));

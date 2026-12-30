@@ -4,12 +4,13 @@
    The label sizes below are the starting sizes; the ones Michelle sets in the shop app replace them. */
 window.AuroraSchool = (() => {
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// paper: printed with the inkjet printer on A4 photo sticker paper, not on a UV DTF gang sheet.
 const LABELS = [
   { id: 'pencil', name: 'Pencils and pens', one: 'pencil label', many: 'pencil labels', hint: 'One label for each pencil, pen, crayon, etc.', w: 50, h: 8 },
   { id: 'small', name: 'Small items', one: 'small label', many: 'small labels', hint: 'Sharpener, glue stick, eraser cover, calculator, etc.', w: 35, h: 12 },
   { id: 'ruler', name: 'Rulers, 15 cm', group: 'Rulers', one: 'label for a 15 cm ruler', many: 'labels for 15 cm rulers', hint: '15 cm ruler', w: 90, h: 12 },
   { id: 'ruler30', name: 'Rulers, 30 cm', group: 'Rulers', one: 'label for a 30 cm ruler', many: 'labels for 30 cm rulers', hint: '30 cm ruler', w: 150, h: 12 },
-  { id: 'book', name: 'Books and files', one: 'book label', many: 'book labels', hint: 'Name, grade and subject, for plastic-covered books', w: 80, h: 45 },
+  { id: 'book', name: 'Books and files', one: 'book label', many: 'book labels', hint: 'Name, grade and subject, for plastic-covered books. Printed on water-resistant photo sticker paper', w: 70, h: 70, paper: true },
   { id: 'case', name: 'Pencil cases', one: 'pencil case label', many: 'pencil case labels', hint: 'Plastic or metal cases', bold: 'NO FABRIC PENCIL CASES.', then: 'Rather consider a 3D printed tag', w: 80, h: 40 },
   { id: 'lunch', name: 'Lunch boxes', group: 'Lunch boxes and water bottles', one: 'lunch box label', many: 'lunch box labels', hint: 'Lunch box', w: 100, h: 60 },
   { id: 'bottle', name: 'Water bottles', group: 'Lunch boxes and water bottles', one: 'bottle label', many: 'bottle labels', hint: 'Water bottle', w: 60, h: 80 }
@@ -36,11 +37,11 @@ function textW(t, font) { const k = font + '|' + t; if (!(k in widths)) { mctx.f
 function fit(t, font, w, h) { return Math.min(h, w / textW(t, font)); }
 /* A child can have another name on the stationery, the lunch box and bottle, or the 3D tag. Empty means the main name. */
 const nameFor = (k, id) => ((id === 'lunch' || id === 'bottle' ? k.nameLunch : id === 'tag' ? k.nameTag : id === 'own' ? '' : k.nameStat) || '').trim() || k.name.trim();
-const INK = '#2b2b2b';
+const INK = '#2b2b2b', tall = l => l.w / l.h < 1.3;   // a (nearly) square book label: picture on top, name under it
 function nameSize(k, l) {              // font size in mm the name gets on this label
   const font = FONTS[k.font][1], n = nameFor(k, l.id) || 'Name', ic = !k.nameOnly, { w, h } = l;
   if (h > w) return fit(n, font, w * .86, h * .26);
-  if (l.id === 'book') return fit(n, font, w - (ic ? h * .5 + 7 : 8), h * .3);
+  if (l.id === 'book') return tall(l) ? fit(n, font, w - 10, h * .17) : fit(n, font, w - (ic ? h * .5 + 7 : 8), h * .3);
   if (w / h >= 2.8) return fit(n, font, w - 3 - (ic ? h * (w / h > 4 ? 1.9 : 1) : 0), h * .72);
   return fit(n, font, w - (ic ? w * .42 : 0) - 6, h * .5);
 }
@@ -52,8 +53,8 @@ function label(k, l, subject) {
   let g = `<rect width="${w}" height="${h}" rx="${r}" fill="#fff"/><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="${r}" fill="none" stroke="${ink}" stroke-opacity=".35" stroke-width=".4"/>`;
   if (h > w) { const s = Math.min(w * .78, h * .56); g += pic((w - s) / 2, h * .08, s) + txt(w / 2, h * .8 + fs * .2, 'middle', fs, n); }
   else if (l.id === 'book') {
-    const s = h * .5, sub = (y, a, b) => `<text x="5" y="${y}" font-size="${Math.min(4.6, (w - 10) / (textW(a + ' ' + b, 'Fredoka') || 1))}" fill="${ink}" font-family="Fredoka, sans-serif">${a} ${esc(b) || '____________'}</text>`;
-    g += pic(3, 3, s) + txt(ic ? s + 5 + (w - s - 8) / 2 : w / 2, h * .28 + fs * .36, 'middle', fs, n) + sub(h * .73, 'Subject:', subject || '') + (k.grade.trim() ? sub(h * .9, k.grade.trim(), ' ') : sub(h * .9, 'Grade:', ''));
+    const sq = tall(l), s = h * (sq ? .46 : .5), sub = (y, a, b) => `<text x="5" y="${y}" font-size="${Math.min(4.6, (w - 10) / (textW(a + ' ' + b, 'Fredoka') || 1))}" fill="${ink}" font-family="Fredoka, sans-serif">${a} ${esc(b) || '____________'}</text>`;
+    g += sq ? pic((w - s) / 2, h * .05, s) + txt(w / 2, h * (ic ? .61 : .35) + fs * .36, 'middle', fs, n) + sub(h * .82, 'Subject:', subject || '') + (k.grade.trim() ? sub(h * .92, k.grade.trim(), ' ') : sub(h * .92, 'Grade:', '')) : pic(3, 3, s) + txt(ic ? s + 5 + (w - s - 8) / 2 : w / 2, h * .28 + fs * .36, 'middle', fs, n) + sub(h * .73, 'Subject:', subject || '') + (k.grade.trim() ? sub(h * .9, k.grade.trim(), ' ') : sub(h * .9, 'Grade:', ''));
   } else if (w / h >= 2.8) {
     const s = h * .8, two = w / h > 4, L = ic ? s + 2.5 : 1.5, R = ic && two ? s + 2.5 : 1.5;
     g += pic(1.5, h * .1, s) + (two ? pic(w - s - 1.5, h * .1, s) : '') + txt(L + (w - L - R) / 2, h / 2 + fs * .34, 'middle', fs, n);

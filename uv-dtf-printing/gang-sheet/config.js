@@ -17,7 +17,7 @@ AURORA_GANG.WHATSAPP = "27849882977";
 // Days: 0 = Sunday ... 6 = Saturday. Leave a day out to close all day.
 // closed: whole days off, as [first day, last day]. Outside these hours the panel offers email instead.
 AURORA_GANG.OFFICE_HOURS = {
-  days: { 1: ["08:00", "17:00"], 2: ["08:00", "17:00"], 3: ["08:00", "17:00"], 4: ["08:00", "17:00"], 5: ["08:00", "17:00"] },
+  days: { 1: ["09:00", "17:00"], 2: ["09:00", "17:00"], 3: ["09:00", "17:00"], 4: ["09:00", "17:00"], 5: ["09:00", "17:00"] },
   closed: [["2026-12-16", "2027-01-04"]]
 };
 // Discount codes the checkout adds by itself for a sheet size (the code must also be Active in the Discounts tab).

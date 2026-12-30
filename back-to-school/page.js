@@ -99,7 +99,10 @@ function drawPics() {
 }
 /* Closed until 5 January, ready 5 working days after payment, PUDO up to 4 more. */
 function workdays(d, n) { d = new Date(d); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return d; }
+/* Aurora's December closure: the 4 hour promise does not hold until it opens again. */
+const slowNote = () => new Date() < new Date(2027, 0, 5) ? ' We are closed until 5 January 2027, so quotes can take longer until then.' : '';
 function drawWhen() {
+  $('slow').textContent = slowNote();
   const c = S.order.c, open = new Date(2027, 0, 5), now = new Date(), start = now < open ? open : now, pudo = /PUDO/.test(c.delivery), end = workdays(start, 5 + (pudo ? 4 : 0));
   const need = c.need ? new Date(c.need + 'T00:00') : null, late = need && end > need;
   $('when').innerHTML = (now < open ? 'We are closed until 5 January 2027, but we are open to receive orders already. ' : '') + 'Your order will be ready 5 working days after full payment has been received.' + (late ? ` <b class="warn">${pudo ? 'With PUDO delivery it' : 'It'} may come after the date you need it, so ask Michelle first.</b>` : '');
@@ -208,7 +211,7 @@ $('send').onclick = async () => {
   } finally { b.disabled = false; b.textContent = 'Ask for my quote'; }
   S.order = newOrder(); S.kid = 0; $('cok').checked = false; saveNow(); drawCustomer();
   $('page').hidden = true; $('thanks').hidden = false; scrollTo(0, 0);
-  $('thanks').innerHTML = `<div class="paper"><h1>Thank you, ${esc(o.c.name.trim().split(' ')[0])}!</h1><p>Your quote request is <b>${esc(no)}</b>. Michelle will check it and send your price on WhatsApp. EFT details will be sent on acceptance of the quote.</p>${TEST ? '<p class="hint">This was a test request. It is marked TEST in the shop app.</p>' : ''}<a class="btn" href="/">Back to Aurora Studios</a></div>`;
+  $('thanks').innerHTML = `<div class="paper"><h1>Thank you, ${esc(o.c.name.trim().split(' ')[0])}!</h1><p>Your quote request is <b>${esc(no)}</b>. Michelle will check it and send your price on WhatsApp within 4 hours, during business hours (Monday to Friday, 9 to 5).${slowNote()} EFT details will be sent on acceptance of the quote.</p>${TEST ? '<p class="hint">This was a test request. It is marked TEST in the shop app.</p>' : ''}<a class="btn" href="/">Back to Aurora Studios</a></div>`;
 };
 
 /* ---------- Open or closed ---------- */

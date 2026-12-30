@@ -104,6 +104,7 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - **Open or close the page:** shop app > School > switch at the top. No deploy needed. When open, the main page also shows a "Back to school" section at the top (within about 10 minutes). When closed, visitors see a "not open yet" note.
 - **Test link:** `/back-to-school/?test=1` works even when the page is closed. Those requests are numbered `TEST-BS-...`.
 - **Prices and label sizes:** shop app > School > Prices and sizes. They are kept in the Script Property `SCHOOL_SETTINGS`, not in the Settings tab, because that tab is sent to the website.
+- **Book labels** are printed on A4 photo sticker paper with the inkjet printer (`paper: true` in `core.js`), so they get their own A4 pages and are not on the gang sheets. What Michelle charges for one page is under Prices and sizes (empty = she fills it in on each quote). Quotes from before this change keep their old sums.
 - Timetable pictures: Drive > *Aurora school quotes*.
 - Code: `back-to-school/core.js` (labels and tags, shared), `back-to-school/page.js` (customer form), `shop/school.js` (Michelle's screen), `shop/quote-engine.js` (fits labels on sheets), last block of `apps-script.gs`.
 
@@ -112,4 +113,5 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - Shows what each gang sheet costs to print, what is left, and how many have to be sold to pay off the printer. Sheet prices come from the **Sizes** tab. Trying a price on this screen doesn't change the website.
 - What Michelle pays is kept in the Script Property `COSTING`, as `{"start":{...},"now":{...}}`. This repository is public, so **never put those figures in the code**.
 - First time: add `COSTING` under Project settings > Script properties with the starting figures as `start`. Without it the screen opens with empty boxes.
+- **Labels on A4 paper:** `paper_p`, `paper_s` (sticker paper: price of a pack, sheets in it), `iron_p`, `iron_s` (the same for iron-on paper), `dtf_p`, `dtf_s` (A4 DTF sheets bought printed) and `jet_p`, `jet_s`, `jet_u` (price of the ink set, ml in it, ml used on a page).
 - Code: `shop/costing.js`, `shop/costing.css`, last block of `apps-script.gs`.
