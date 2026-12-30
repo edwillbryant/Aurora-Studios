@@ -14,6 +14,8 @@
 .sq-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.sq-line label{margin:0;font-size:16px;color:var(--ink)}
 .sq-line input{width:104px;flex:none;text-align:right}.sq-line .each{display:flex;align-items:center;gap:10px;flex:none}.sq-line .each input{width:84px}.sq-line .each b{min-width:72px;text-align:right;font-weight:600}
 .sq-total{display:flex;justify-content:space-between;font-size:26px;font-weight:600;color:var(--wine);margin-top:10px}
+.sq-line label small,.sq-lab small{display:block;font-size:13px;font-weight:400;color:var(--soft)}.sq-line small.sq-warn,.sq-lab small.sq-warn{color:var(--amber);font-weight:600}
+.sq-sold{border:1px solid var(--wine);color:var(--wine);background:#fff;margin-left:6px}.sq-sold.sq-bundle{background:var(--wine);color:#fff}
 .sq-seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.sq-seg [aria-pressed=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
 .sq-warn{color:var(--amber);font-weight:600}
 .sq-msg{min-height:270px;font-size:15px}.sq-info{min-height:130px;font-size:15px}
