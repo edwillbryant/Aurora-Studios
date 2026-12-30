@@ -113,5 +113,5 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - Shows what each gang sheet costs to print, what is left, and how many have to be sold to pay off the printer. Sheet prices come from the **Sizes** tab. Trying a price on this screen doesn't change the website.
 - What Michelle pays is kept in the Script Property `COSTING`, as `{"start":{...},"now":{...}}`. This repository is public, so **never put those figures in the code**.
 - First time: add `COSTING` under Project settings > Script properties with the starting figures as `start`. Without it the screen opens with empty boxes.
-- **Labels on A4 paper:** `paper_p`, `paper_s` (sticker paper: price of a pack, sheets in it), `iron_p`, `iron_s` (the same for iron-on paper) and `jet_p`, `jet_s`, `jet_u` (price of the ink set, ml in it, ml used on a page).
+- **Labels on A4 paper:** `paper_p`, `paper_s` (sticker paper: price of a pack, sheets in it), `iron_p`, `iron_s` (the same for iron-on paper), `dtf_p`, `dtf_s` (A4 DTF sheets bought printed) and `jet_p`, `jet_s`, `jet_u` (price of the ink set, ml in it, ml used on a page).
 - Code: `shop/costing.js`, `shop/costing.css`, last block of `apps-script.gs`.

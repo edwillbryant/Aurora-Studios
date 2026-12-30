@@ -37,9 +37,9 @@ function costs(s) {
 }
 /* Labels printed with the inkjet printer on A4 paper (photo sticker paper or iron-on paper): what one page costs, and how many of w x h mm fit on it (sizes in mm). */
 const A4 = { name: 'A4 sticker paper', w: 210, h: 297, margin: 5, gap: 2 };   // 2 mm between stickers: enough to cut, and 8 of 70 x 70 fit instead of 6
-const PAPERS = { paper: 'Photo sticker paper', iron: 'Iron-on paper' };   // key_p (pack price) and key_s (sheets in the pack), like PACKS
+const PAPERS = { paper: 'Photo sticker paper', iron: 'Iron-on paper', dtf: 'Too Cute DTF print' };   // key_p (pack price) and key_s (sheets in the pack), like PACKS. dtf comes printed, so no ink
 const sheetCost = (s, k) => num(s[k + '_s']) > 0 ? num(s[k + '_p']) / num(s[k + '_s']) : 0;
-const pageCost = (s, k = 'paper') => sheetCost(s, k) + per('jet', s);
+const pageCost = (s, k = 'paper') => sheetCost(s, k) + (k === 'dtf' ? 0 : per('jet', s));
 function perPage(w, h) {
   const g = A4.gap, W = A4.w - 2 * A4.margin + g, H = A4.h - 2 * A4.margin + g, n = (x, y) => Math.floor(x / (y + g) + 1e-9);
   // Columns one way, then columns turned a quarter in what is left of the page, on the page's width or its height.
@@ -106,31 +106,40 @@ function jobShow() {
   put('coJob', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line(`Printing (${r.len.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} m of film)`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It cost you', rand(r.total, 2), 'b')}${r.price == null ? '' : line('You charged', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${r.price == null ? 'Type what you charged to see the profit. ' : ''}Before your time and the monthly running costs. To keep half of the price, charge ${rand(Math.ceil(r.total * 2))}.</p>`);
 }
 /* ---------- Labels on A4 paper (inkjet) ---------- */
-let stick = { on: 'paper', id: null, w: '', h: '', n: 8, price: null, other: '' };   // id '' = own size
+let stick = { on: 'paper', dark: false, way: null, id: null, w: '', h: '', n: 8, price: null, other: '' };   // id '' = own size
 const IRON = [{ id: 'cloth', name: 'Clothing label', w: 40, h: 15 }];
 const paperLabels = () => stick.on === 'iron' ? IRON : window.AuroraSchool.withSizes(app().D.school && app().D.school.settings.labels).filter(l => l.paper);
+/* Two ways to make iron-on labels. The iron-on paper is see-through and made for light cotton, so anything else needs DTF; otherwise the cheapest. */
+const canUse = k => sheetCost(S(), k) > 0 && !(k === 'iron' && stick.dark);
+const bestWay = () => ['iron', 'dtf'].filter(canUse).sort((a, b) => pageCost(S(), a) - pageCost(S(), b))[0] || null;
 function stickSums() {
   const l = paperLabels().find(x => x.id === stick.id), n = Math.ceil(num(stick.n));
   if (!l && !(known(stick.w) && known(stick.h))) return { why: 'Type how wide and how high one label is.' };
-  if (!sheetCost(S(), stick.on)) return { why: `First fill in what a pack of ${PAPERS[stick.on].toLowerCase()} costs, under What you pay.` };
+  const best = bestWay(), way = stick.on === 'paper' ? 'paper' : stick.way || best;
+  if (!way || !sheetCost(S(), way)) return { why: 'First fill in what the A4 sheets cost, under What you pay.' };
   const fit = perPage(num(l ? l.w : stick.w), num(l ? l.h : stick.h));
   if (!fit) return { why: 'That is too big for an A4 page.' };
-  const pages = Math.ceil(n / fit), page = pageCost(S(), stick.on), print = pages * page, other = num(stick.other), total = print + other;
-  return { n, fit, pages, page, print, other, total, price: stick.price, profit: stick.price == null ? null : stick.price - total };
+  const pages = Math.ceil(n / fit), page = pageCost(S(), way), print = pages * page, other = num(stick.other), total = print + other;
+  return { n, fit, pages, page, way, best, print, other, total, price: stick.price, profit: stick.price == null ? null : stick.price - total };
 }
 function stickView() {
   const ls = paperLabels(); if (stick.id == null || (stick.id && !ls.some(l => l.id === stick.id))) stick.id = ls.length ? ls[0].id : '';
   const f = (k, name, unit, pre = '', ph = '') => `<label>${name}<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-costick="${k}" value="${stick[k] ?? ''}" placeholder="${ph}">${unit ? `<span>${unit}</span>` : ''}</span></label>`;
-  return `<div class="card"><h2>Labels on A4 paper</h2><p class="note" style="margin-top:0">For labels you print with the inkjet printer: book labels on photo sticker paper, clothing labels on iron-on paper. No UV DTF film or ink is counted.</p>
-    <div class="filters">${Object.entries(PAPERS).map(([k, n]) => `<button type="button" data-copaper="${k}" class="${k === stick.on ? 'on' : ''}" aria-pressed="${k === stick.on}">${n}</button>`).join('')}</div>
-    ${stick.on === 'iron' ? '<p class="note"><b>This iron-on paper is for white and light cotton only.</b> It is see-through, so it does not show on dark clothes.</p>' : ''}
+  return `<div class="card"><h2>Labels on A4 paper</h2><p class="note" style="margin-top:0">For labels you print with the inkjet printer: book labels on photo sticker paper, clothing labels on iron-on paper, or on DTF sheets you buy printed. No UV DTF film or ink is counted.</p>
+    <div class="filters">${[['paper', 'Photo sticker paper'], ['iron', 'Iron-on labels']].map(([k, n]) => `<button type="button" data-copaper="${k}" class="${k === stick.on ? 'on' : ''}" aria-pressed="${k === stick.on}">${n}</button>`).join('')}</div>
+    ${stick.on === 'iron' ? `<p class="co-q">What are the clothes?</p><div class="filters co-wrap">${[['', 'White or light cotton'], ['1', 'Dark, or not cotton']].map(([k, n]) => `<button type="button" data-codark="${k}" class="${!!k === stick.dark ? 'on' : ''}" aria-pressed="${!!k === stick.dark}">${n}</button>`).join('')}</div>` : ''}
     <div class="filters">${[...ls, { id: '', name: 'Own size' }].map(l => `<button type="button" data-costicker="${l.id}" class="${l.id === stick.id ? 'on' : ''}" aria-pressed="${l.id === stick.id}">${esc(l.name)}${l.id ? ` (${l.w} × ${l.h} mm)` : ''}</button>`).join('')}</div>
     <div class="co-job">${stick.id ? '' : f('w', 'Width', 'mm') + f('h', 'Height', 'mm')}${f('n', 'How many labels')}${f('price', 'You charge, in total', '', 'R')}${f('other', 'Other costs, in total', '', 'R', '0')}</div>
     <div id="coStick" role="status"></div></div>`;
 }
+/* The ways to make this order side by side, with the best one marked. Tap one to use it in the sums below. */
+function waysView(r) {
+  const why = r.best === 'dtf' ? (stick.dark ? 'The iron-on paper is see-through and made for light cotton, so use DTF for these clothes.' : 'It costs the least for this order.') : canUse('dtf') ? `Printing it yourself saves ${rand((pageCost(S(), 'dtf') - pageCost(S(), 'iron')) * r.pages, 2)} on this order.` : '';
+  return `<div class="co-ways">${['iron', 'dtf'].map(k => { const p = pageCost(S(), k) * r.pages, ok = canUse(k); return `<button type="button" data-coway="${k}" aria-pressed="${k === r.way}" ${ok ? '' : 'disabled'}><b>${PAPERS[k]}</b>${k === r.best ? '<em>Best for this order</em>' : ''}<span>${ok ? `${rand(p, 2)} for ${r.pages} sheet${r.pages === 1 ? '' : 's'}` : sheetCost(S(), k) ? 'Not for these clothes' : 'No price yet'}</span></button>`; }).join('')}</div><p class="note">${why}</p>`;
+}
 function stickShow() {
   const r = stickSums(), line = (a, b, c = '') => `<div class="${c}"><dt>${a}</dt><dd>${b}</dd></div>`;
-  put('coStick', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line('Fit on one A4 page', r.fit)}${line(`${r.pages} page${r.pages === 1 ? '' : 's'} at ${rand(r.page, 2)}`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It costs you', rand(r.total, 2) + (r.n ? ` <small>${rand(r.total / r.n, 2)} a label</small>` : ''), 'b')}${r.n % r.fit ? line('Each, if you fill the page', rand(r.page / r.fit, 2)) : ''}${r.price == null ? '' : line('You charge', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${per('jet', S()) ? 'The ink is an estimate. ' : '<b>Ink is not counted yet.</b> Fill it in under What you pay. '}${r.price == null ? 'Type what you charge to see the profit. ' : ''}Whole pages are counted, with ${A4.gap} mm between labels. Your time still comes off the profit.</p>`);
+  put('coStick', r.why ? `<p class="note">${r.why}</p>` : `${stick.on === 'iron' ? waysView(r) : ''}<dl class="co-sum">${line('Fit on one A4 page', r.fit)}${line(`${r.pages} page${r.pages === 1 ? '' : 's'} at ${rand(r.page, 2)}`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It costs you', rand(r.total, 2) + (r.n ? ` <small>${rand(r.total / r.n, 2)} a label</small>` : ''), 'b')}${r.n % r.fit ? line('Each, if you fill the page', rand(r.page / r.fit, 2)) : ''}${r.price == null ? '' : line('You charge', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${r.way === 'dtf' ? 'Collecting or courier from Too Cute is not counted, so add it under Other costs. ' : per('jet', S()) ? 'The ink is an estimate. ' : '<b>Ink is not counted yet.</b> Fill it in under What you pay. '}${r.price == null ? 'Type what you charge to see the profit. ' : ''}Whole pages are counted, with ${A4.gap} mm between labels. Your time still comes off the profit.</p>`);
 }
 /* Cost and profit of a gang sheet order. Delivery is left out: the customer pays it and it goes to the courier. */
 function orderCost(o) {
@@ -179,7 +188,7 @@ function view() {
   <div class="card"><h2>What you pay</h2><p class="note" style="margin-top:0">Tap a heading to see or change its figures. ${tag('q')} comes from the printer quote. ${tag('a')} (or est.) is a guess, so put in your own once you have printed for a month. <b id="coSaved" role="status"></b></p>
     ${group('cap', 'The printer', oneRow('quote', 'Printer quote total', 'printer, stabiliser, adapter, tools, travel', 'q', '', 'R') + oneRow('train', 'Training consumables fee', '', 'q', '', 'R'))}
     ${group('ink', 'Film and ink', PACKS.filter(p => p[5] === 'm').map(packRow).join('') + oneRow('waste', 'Waste and test prints', 'added on top of film and ink', 'a', '%', '', 'waste'))}
-    ${group('paper', 'A4 paper (inkjet)', Object.entries(PAPERS).map(([k, n]) => `<div class="co-row"><div class="n">${n} <small>A4</small></div><label>Pack price${inp(k + '_p', n + ' pack price', '', 'R')}</label><label>Sheets in a pack${inp(k + '_s', n + ' sheets in a pack')}</label><span></span><div class="c" id="co-${k}"></div></div>`).join('') + PACKS.filter(p => p[5] === 'pg').map(packRow).join(''))}
+    ${group('paper', 'A4 paper and DTF', Object.entries(PAPERS).map(([k, n]) => `<div class="co-row"><div class="n">${n} <small>A4</small></div><label>Pack price${inp(k + '_p', n + ' pack price', '', 'R')}</label><label>Sheets in a pack${inp(k + '_s', n + ' sheets in a pack')}</label><span></span><div class="c" id="co-${k}"></div></div>`).join('') + PACKS.filter(p => p[5] === 'pg').map(packRow).join(''))}
     ${group('pow', 'Electricity', oneRow('rate', 'Electricity price', 'on your municipal or Eskom bill', 'a', '/kWh', 'R', 'rate') + oneRow('kwP', 'Printer while printing', '', 'q', 'kW') + oneRow('kwL', 'Laminator heater', '', 'q', 'kW') + oneRow('duty', 'Laminator heater on', 'share of the printing time', 'a', '%') + oneRow('speed', 'Print speed', 'metres an hour', 'q', 'm/h', '', 'speed') + oneRow('standW', 'Standby power', 'without the laminator', 'q', 'W') + oneRow('standH', 'Hours on standby a month', '', 'a', 'h', '', 'stand'))}
     ${group('fix', 'Running costs', PACKS.filter(p => p[5] === 'mo').map(packRow).join('') + `<div class="co-row"><div class="n">Printheads <small>no warranty</small></div><label>Price each${inp('headP', 'Printhead price', '', 'R')}</label><label>In the machine${inp('heads', 'Printheads in the machine')}</label><label>Months they last (est.)${inp('headLife', 'Months a printhead lasts')}</label><div class="c" id="co-heads"></div></div>` + oneRow('visit', 'Service visit', 'call-out and travel', 'q', '', 'R') + oneRow('visits', 'Service visits a year', '', 'a', '', '', 'service') + oneRow('other', 'Packaging and marketing', 'bags, adverts, samples', 'a', '/month', 'R') + oneRow('days', 'Working days a month', 'for the figures per working day', 'a', 'days'))}
     ${data().start ? '<div class="acts"><button type="button" class="btn" data-coreset>Go back to the starting figures</button></div>' : ''}</div>
@@ -211,7 +220,7 @@ function sums() {
   put('co-speed', `${c.kwhM.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} kWh <small>a metre</small>`);
   for (const k of ['stand', 'heads', 'service']) put('co-' + k, `${rand(c[k], 2)} <small>a month</small>`);
   for (const k in PAPERS) put('co-' + k, `${rand(sheetCost(s, k), 2)} <small>a page</small>`);
-  put('co-t-paper', Object.keys(PAPERS).map(k => rand(pageCost(s, k), 2)).join(' or ') + ' a page');
+  put('co-t-paper', !Object.keys(PAPERS).some(k => sheetCost(s, k)) ? '' : 'from ' + rand(Math.min(...Object.keys(PAPERS).filter(k => sheetCost(s, k)).map(k => pageCost(s, k))), 2) + ' a page');
   put('co-t-cap', rand(c.cap)); put('co-t-ink', rand(c.consM, 2) + ' a metre'); put('co-t-pow', rand(c.powM, 2) + ' a metre'); put('co-t-fix', rand(c.fix) + ' a month');
   jobShow(); stickShow(); chart(c.cap, left);
 }
@@ -249,10 +258,11 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || !$('coPrice')) return;
   if (b.dataset.cosheet) { sel = b.dataset.cosheet; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-cosheet]')].find(x => x.dataset.cosheet === sel).focus({ preventScroll: true }); }
   else if (b.dataset.cosize != null) { job.sheet = b.dataset.cosize; job.price = null; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-cosize]')].find(x => x.dataset.cosize === job.sheet).focus({ preventScroll: true }); }
-  else if (b.dataset.costicker != null || b.dataset.copaper) {
-    const k = b.dataset.copaper ? 'copaper' : 'costicker', v = b.dataset[k];
-    if (k === 'copaper') { stick.on = v; stick.id = null; } else stick.id = v;
-    stick.price = null; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll(`[data-${k}]`)].find(x => x.dataset[k] === v).focus({ preventScroll: true });
+  else if (b.dataset.coway) { stick.way = b.dataset.coway; stickShow(); document.querySelector(`[data-coway=${stick.way}]`).focus({ preventScroll: true }); }
+  else if (b.dataset.costicker != null || b.dataset.copaper || b.dataset.codark != null) {
+    const k = ['copaper', 'codark', 'costicker'].find(x => b.dataset[x] != null), v = b.dataset[k];
+    if (k === 'copaper') { stick.on = v; stick.id = null; } else if (k === 'codark') { stick.dark = !!v; stick.way = null; } else stick.id = v;
+    if (k !== 'codark') stick.price = null; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll(`[data-${k}]`)].find(x => x.dataset[k] === v).focus({ preventScroll: true });
   }
   else if ('coreset' in b.dataset) {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to replace your figures'; return; }
