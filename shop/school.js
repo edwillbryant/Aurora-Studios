@@ -21,27 +21,34 @@ function calc(q) {
   let c = plans.get(q);
   if (!c) {
     const cfg = { ...q.cfg, labels: withSizes(q.cfg.labels) }, o = q.order, items = itemsOf(o, cfg);
-    c = { cfg, items, ...QuoteEngine.plan(items, cfg.sizes, cfg.gap, cfg.margin), tags: tagsOf(o), delivery: +cfg.delivery || 0,
+    // Book labels go on A4 sticker paper (inkjet), the rest on UV DTF gang sheets. Quotes from before that (no cfg.paper) keep their sums.
+    const A4 = window.CostingScreen.A4, onPaper = it => cfg.paper !== undefined && !!labelOf(o, cfg, it).paper;
+    const uv = QuoteEngine.plan(items.filter(it => !onPaper(it)), cfg.sizes, cfg.gap, cfg.margin), pp = QuoteEngine.plan(items.filter(onPaper), [{ ...A4, price: 1 }], cfg.gap, A4.margin);
+    c = { cfg, items, onPaper, price: uv.price, gang: uv.sheets, pages: pp.sheets, sheets: [...uv.sheets, ...pp.sheets], tooBig: [...uv.tooBig, ...pp.tooBig], tags: tagsOf(o), delivery: +cfg.delivery || 0,
       fee: cfg.fee * o.kids.filter((k, i) => items.some(it => it.ki === i)).length };
     plans.set(q, c);
   }
   return c;
 }
 /* Every kind of label in a quote, for charging by item. Price each: what Michelle typed for this quote,
-   else her usual price, else this label's share of the gang sheet price (by the space it takes), rounded up to 10c. */
+   else her usual price, else this label's share of the price of its sheets (by the space it takes), rounded up to 10c.
+   No price for a page of sticker paper yet: null, so it is still to price. */
 function itemLines(q, r) {
-  const m = {}, g = r.cfg.gap, sp = l => (l.w + g) * (l.h + g), all = r.items.reduce((t, it) => t + sp(it), 0);
-  r.items.forEach(it => { const key = it.id === 'own' ? 'own' + it.ki : it.id; (m[key] ||= { key, l: labelOf(q.order, r.cfg, it), n: 0 }).n++; });
-  return Object.values(m).map(x => { const each = q.edit.itemPrice?.[x.key] ?? x.l.price ?? Math.ceil(r.price * sp(x.l) / all * 10 - 1e-6) / 10; return { ...x, each, sub: Math.round(each * x.n * 100) / 100 }; });
+  const m = {}, g = r.cfg.gap, sp = l => (l.w + g) * (l.h + g), all = p => r.items.reduce((t, it) => t + (r.onPaper(it) === p ? sp(it) : 0), 0), page = pagePrice(q);
+  r.items.forEach(it => { const key = it.id === 'own' ? 'own' + it.ki : it.id; (m[key] ||= { key, l: labelOf(q.order, r.cfg, it), paper: r.onPaper(it), n: 0 }).n++; });
+  return Object.values(m).map(x => { const each = q.edit.itemPrice?.[x.key] ?? x.l.price ?? (x.paper && page == null ? null : Math.ceil((x.paper ? page * r.pages.length : r.price) * sp(x.l) / all(x.paper) * 10 - 1e-6) / 10); return { ...x, each, sub: Math.round((each || 0) * x.n * 100) / 100 }; });
 }
+/* What she charges for one A4 page of sticker paper; null = not decided yet. */
+const pagePrice = q => q.edit.paperPrice !== undefined ? q.edit.paperPrice : q.cfg.paper ?? null;
 const byItem = q => q.edit.byItem ?? q.cfg.labels.some(l => l.price != null);
 function sums(q) {
   const r = calc(q), e = q.edit, fee = e.fee ?? r.fee;
   const tags = r.tags.map(t => ({ ...t, each: e.tagPrice && t.id in e.tagPrice ? e.tagPrice[t.id] : q.cfg.tags?.[t.id] })), miss = tags.filter(t => t.each == null || t.each === '');
-  const lines = itemLines(q, r), labels = byItem(q) ? lines.reduce((t, x) => t + x.sub, 0) : r.price;
-  return { ...r, fee, tags, miss, lines, labels, total: labels + fee + tags.reduce((s, t) => s + t.n * (+t.each || 0), 0) + (+e.extra || 0) - (+e.discount || 0) + r.delivery };
+  const lines = itemLines(q, r), page = pagePrice(q), bySheet = r.price + r.pages.length * (page || 0), labels = byItem(q) ? lines.reduce((t, x) => t + x.sub, 0) : bySheet;
+  const noPage = byItem(q) ? lines.some(x => x.each == null) : r.pages.length > 0 && page == null;
+  return { ...r, fee, tags, miss, lines, page, noPage, bySheet, labels, total: labels + fee + tags.reduce((s, t) => s + t.n * (+t.each || 0), 0) + (+e.extra || 0) - (+e.discount || 0) + r.delivery };
 }
-function sheetSvgs(q, sheets, scale, uid) {
+function sheetSvgs(q, sheets, scale, uid, first = 0) {
   const o = q.order, cfg = calc(q).cfg;
   return `<div class="sq-sheets">` + sheets.map((b, i) => {
     const defs = {}, uses = b.placed.map(r => {
@@ -49,7 +56,7 @@ function sheetSvgs(q, sheets, scale, uid) {
       defs[key] ||= `<g id="${key}">${label(o.kids[it.ki], labelOf(o, cfg, it), it.sub)}</g>`;
       return `<use href="#${key}" transform="translate(${r.x.toFixed(2)} ${r.y.toFixed(2)})${r.turn ? ` translate(${r.w} 0) rotate(90)` : ''}"/>`;
     });
-    return `<figure><button type="button" data-sq-sheet="${i}" aria-label="Open the full ${esc(b.size.name)} sheet"><svg viewBox="0 0 ${b.size.w} ${b.size.h}" width="${b.size.w * scale}" role="img" aria-label="${esc(b.size.name)} sheet with ${b.placed.length} labels"><defs>${Object.values(defs).join('')}</defs>${uses.join('')}</svg></button><figcaption>${b.placed.length} label${b.placed.length === 1 ? '' : 's'}. ${esc(b.size.name)}. Tap to open</figcaption></figure>`;
+    return `<figure><button type="button" data-sq-sheet="${first + i}" aria-label="Open the full ${esc(b.size.name)} sheet"><svg viewBox="0 0 ${b.size.w} ${b.size.h}" width="${b.size.w * scale}" role="img" aria-label="${esc(b.size.name)} sheet with ${b.placed.length} labels"><defs>${Object.values(defs).join('')}</defs>${uses.join('')}</svg></button><figcaption>${b.placed.length} label${b.placed.length === 1 ? '' : 's'}. ${esc(b.size.name)}. Tap to open</figcaption></figure>`;
   }).join('') + `</div>`;
 }
 const sheetNames = sheets => { const n = {}; sheets.forEach(b => n[b.size.name] = (n[b.size.name] || 0) + 1); return Object.entries(n).map(([k, v]) => `${v} × ${k}`).join(' + '); };
@@ -80,13 +87,13 @@ function message(q, r) {
     if (hasTime(k) && !q.pics[ki]) L.push('Timetable: please send us a clear picture of it when you have the information.');
     L.push('');
   });
-  if (r.sheets.length && byItem(q)) r.lines.forEach(x => L.push(`${x.n} × ${x.n === 1 ? x.l.one : x.l.many} at ${rand(x.each)}: ${rand(x.sub)}`));
-  else if (r.sheets.length) L.push(`Printing: ${rand(r.price)}`);
+  if (r.sheets.length && byItem(q)) r.lines.forEach(x => L.push(`${x.n} × ${x.n === 1 ? x.l.one : x.l.many}${x.each == null ? ': price to follow' : ` at ${rand(x.each)}: ${rand(x.sub)}`}`));
+  else if (r.sheets.length) L.push(`Printing: ${r.noPage ? (r.price ? rand(r.price) + ', book labels to follow' : 'price to follow') : rand(r.bySheet)}`);
   if (r.fee) L.push(`Artwork and set-up: ${rand(r.fee)}`);
   r.tags.forEach(t => L.push(`${t.n > 1 ? t.many : t.name}: ${r.miss.includes(t) ? 'price to follow' : rand(t.n * +t.each)}`));
   if (+e.extra) L.push(`Extra: ${rand(+e.extra)}`);
   if (+e.discount) L.push(`Discount: -${rand(+e.discount)}`);
-  L.push(`${o.c.delivery.split(' (')[0]}: ${r.delivery ? rand(r.delivery) : 'free'}`, `*Total${r.miss.length ? ' so far' : ''}: ${rand(r.total)}*`, '', 'Please check the spelling of each name. Reply YES to go ahead and we will send the payment details. We print once the full amount is paid.');
+  L.push(`${o.c.delivery.split(' (')[0]}: ${r.delivery ? rand(r.delivery) : 'free'}`, `*Total${r.miss.length || r.noPage ? ' so far' : ''}: ${rand(r.total)}*`, '', 'Please check the spelling of each name. Reply YES to go ahead and we will send the payment details. We print once the full amount is paid.');
   return L.join('\n');
 }
 const infoText = `Hi! Thank you for asking about our back to school labels, tags and timetables. Tell us what you need here and I'll send you a quote: ${PAGE}`;
@@ -129,11 +136,17 @@ function settingsView(s) {
   return `<details class="card" id="sqSet" ${settingsOpen ? 'open' : ''}><summary><b>Prices and sizes</b></summary>
   <p class="note">Only you see prices. Changes count for new requests; quotes you already have keep their prices. Gang sheet and delivery prices are under More.</p>
   <div class="sq-two"><label>Artwork and set-up per child (R)${num('sqs-fee', s.fee)}</label><label>Space between labels (mm)${num('sqs-gap', s.gap)}</label></div>
+  <h3 style="margin-top:16px">Sticker paper</h3><p class="note" style="margin:0">Book labels are printed on A4 photo sticker paper with the inkjet printer, not on a gang sheet.</p><div class="sq-two"><label>You charge for one A4 page (R)${num('sqs-paper', s.paper, 'Ask me each time')}</label></div>
   <h3 style="margin-top:16px">Usual price each</h3><div class="sq-two">${TAGS.map(t => `<label>${esc(t.name)} (R)${num('sqs-t-' + t.id, s.tags[t.id], 'Ask me each time')}</label>`).join('')}</div>
-  <h3 style="margin-top:16px">Labels</h3><p class="note" style="margin:0">Leave the price empty to work it out from the gang sheet.</p>
+  <h3 style="margin-top:16px">Labels</h3><p class="note" style="margin:0">Leave the price empty to work it out from the gang sheet, or for book labels from the A4 page.</p>
   <div class="sq-lab sq-labh"><span></span><span>Wide (mm)</span><span>High (mm)</span><span>Each (R)</span></div>
   ${withSizes(s.labels).map(l => `<div class="sq-lab"><span>${esc(l.name)}</span>${num('sqs-w-' + l.id, l.w, '', `aria-label="${esc(l.name)} width"`)}${num('sqs-h-' + l.id, l.h, '', `aria-label="${esc(l.name)} height"`)}${num('sqs-p-' + l.id, l.price, '-', `aria-label="${esc(l.name)} price each"`)}</div>`).join('')}
   <div class="acts"><button type="button" class="btn main" data-sq-saveset>Save prices and sizes</button></div></details>`;
+}
+/* What the sticker paper costs Michelle, from the Costing screen. */
+function paperNote(r) {
+  const c = r.pages.length && window.CostingScreen.paperCost(r.pages.length); if (!c) return '';
+  return `<p class="note">Sticker paper and ink cost you ${rand(Math.round(c * 100) / 100)} for ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}. Only you see this.</p>`;
 }
 function detailView(q) {
   const o = q.order, r = sums(q), need = o.c.need ? new Date(o.c.need + 'T00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'long' }) : 'Not given';
@@ -146,12 +159,13 @@ function detailView(q) {
     <dl class="sq-facts">${otherNames(k).map(([w, n]) => fact('Name on: ' + w, n)).join('')}${fact('Theme', k.nameOnly ? 'Only the name, no image' : k.theme || 'Not given, please ask')}${fact('Colour theme', k.colours || 'Not given, please ask')}${fact('Lettering', `${FONTS[k.font][0]} (${FONTS[k.font][1]})`)}${fact('Grade and extra info', k.grade)}${showSubjects(k) ? fact('Subjects', k.subjects) : ''}</dl>
     <table><tr><th>Label</th><th>Size (mm)</th><th>How many</th></tr>${rows.map(([l, n]) => `<tr><td>${esc(l.name)}</td><td>${l.w} × ${l.h}</td><td>${n}</td></tr>`).join('')}${TAGS.filter(t => k.tags[t.id]).map(t => `<tr><td>${esc(t.name)}${(t.id === 'subject' && subTags(k).length ? subLines(k) : [tagText(k, t)]).filter(Boolean).map(x => `<br><small>${esc(x)}</small>`).join('')}</td><td>${/^time/.test(t.id) ? 'Timetable' : 'Tag'}</td><td>${k.tags[t.id]}</td></tr>`).join('')}</table>
     ${q.pics[ki] ? `<div class="sq-time" data-sq-pic="${ki}"><p class="note">Loading the timetable picture…</p></div>` : hasTime(k) ? '<p class="sq-warn">No timetable picture yet. The message asks the customer for it.</p>' : ''}</div></div>`; }).join('')}
-  ${r.sheets.length ? `<div class="card"><h2>Print on ${esc(sheetNames(r.sheets))}</h2><p class="note" style="margin:0">The cheapest mix of sheets that fits all ${r.items.length} labels, with ${r.cfg.gap} mm between labels and a ${r.cfg.margin} mm border.</p>${sheetSvgs(q, r.sheets, Math.min(1, 460 / Math.max(...r.sheets.map(b => b.size.h))), 'm')}</div>` : ''}
+  ${r.gang.length ? `<div class="card"><h2>Print on ${esc(sheetNames(r.gang))}</h2><p class="note" style="margin:0">UV DTF. The cheapest mix of sheets that fits all ${r.gang.reduce((t, b) => t + b.placed.length, 0)} labels, with ${r.cfg.gap} mm between labels and a ${r.cfg.margin} mm border.</p>${sheetSvgs(q, r.gang, Math.min(1, 460 / Math.max(...r.gang.map(b => b.size.h))), 'm')}</div>` : ''}
+  ${r.pages.length ? `<div class="card"><h2>Print on ${esc(sheetNames(r.pages))}</h2><p class="note" style="margin:0">With the inkjet printer: ${r.pages.reduce((t, b) => t + b.placed.length, 0)} book labels.</p>${sheetSvgs(q, r.pages, 1, 'p', r.gang.length)}</div>` : ''}
   ${r.tooBig.length ? `<p class="sq-warn">${r.tooBig.length} label${r.tooBig.length === 1 ? ' is' : 's are'} too big for any gang sheet and not in the price.</p>` : ''}
   <div class="card"><h2>The price</h2>
-    ${r.sheets.length ? `<div class="sq-seg" role="group" aria-label="How to charge"><button type="button" class="btn" data-sq-by="0" aria-pressed="${!byItem(q)}">Charge by gang sheet</button><button type="button" class="btn" data-sq-by="1" aria-pressed="${byItem(q)}">Charge by item</button></div>` + (byItem(q)
+    ${r.sheets.length ? `<div class="sq-seg" role="group" aria-label="How to charge"><button type="button" class="btn" data-sq-by="0" aria-pressed="${!byItem(q)}">Charge by sheet</button><button type="button" class="btn" data-sq-by="1" aria-pressed="${byItem(q)}">Charge by item</button></div>` + (byItem(q)
       ? r.lines.map(x => `<div class="sq-line"><label for="sqi-${x.key}">${x.n} × ${esc(x.l.name)}, price each</label><span class="each">${num('sqi-' + x.key, x.each)}<b id="sqsub-${x.key}"></b></span></div>`).join('') + '<p class="note" id="sqCompare"></p>'
-      : `<div class="sq-line"><span>Sheets: ${esc(sheetNames(r.sheets))}</span><span>${rand(r.price)}</span></div>`) : ''}
+      : (r.gang.length ? `<div class="sq-line"><span>Gang sheets: ${esc(sheetNames(r.gang))}</span><span>${rand(r.price)}</span></div>` : '') + (r.pages.length ? `<div class="sq-line"><label for="sqPaper">${esc(sheetNames(r.pages))}, price per page</label>${num('sqPaper', r.page, 'Price')}</div>` : '')) + paperNote(r) : ''}
     <div class="sq-line"><label for="sqFee">Artwork and set-up</label>${num('sqFee', r.fee)}</div>
     ${r.tags.map(t => `<div class="sq-line"><label for="sqt-${t.id}">${t.n} × ${esc(t.name)}, price each</label>${num('sqt-' + t.id, t.each, 'Price')}</div>`).join('')}
     <div class="sq-line"><label for="sqExtra">Extra (rush, difficult artwork)</label>${num('sqExtra', q.edit.extra || '')}</div>
@@ -167,11 +181,13 @@ function totals(q) {
   const r = sums(q); $('sqTotal').textContent = rand(r.total);
   if ($('sqCompare')) {
     r.lines.forEach(x => $('sqsub-' + x.key).textContent = rand(x.sub));
-    const d = Math.round((r.labels - r.price) * 100) / 100;
+    const d = Math.round((r.labels - r.bySheet) * 100) / 100;
     $('sqCompare').className = 'note' + (d <= -1 ? ' sq-warn' : '');
-    $('sqCompare').textContent = `Labels come to ${rand(r.labels)}. By gang sheet (${sheetNames(r.sheets)}) it would be ${rand(r.price)}` + (Math.abs(d) < 1 ? ', about the same.' : `, so this is ${rand(Math.abs(d))} ${d > 0 ? 'more' : 'less'}.`);
+    $('sqCompare').hidden = r.noPage || r.page == null && r.pages.length > 0;
+    $('sqCompare').textContent = `Labels come to ${rand(r.labels)}. By sheet (${sheetNames(r.sheets)}) it would be ${rand(r.bySheet)}` + (Math.abs(d) < 1 ? ', about the same.' : `, so this is ${rand(Math.abs(d))} ${d > 0 ? 'more' : 'less'}.`);
   }
-  $('sqMiss').textContent = r.miss.length ? `Still to price: ${r.miss.map(t => low(t.name)).join(', ')}` : '';
+  const todo = [...(r.noPage ? ['book labels'] : []), ...r.miss.map(t => low(t.name))];
+  $('sqMiss').textContent = todo.length ? `Still to price: ${todo.join(', ')}` : '';
   $('sqMsg').value = q.edit.msg || message(q, r); link(q);
 }
 const link = q => { $('sqWa').href = waUrl($('sqMsg').value, q.order.c.phone); };
@@ -202,7 +218,7 @@ document.addEventListener('click', async e => {
   else if ('sqSaveset' in ds) {
     const s = data().settings, v = id => $('sqs-' + id).value === '' ? null : +$('sqs-' + id).value;
     settingsOpen = true;
-    saveSettings({ open: s.open, fee: v('fee'), gap: v('gap'), tags: Object.fromEntries(TAGS.map(t => [t.id, v('t-' + t.id)])), labels: s.labels.map(l => ({ id: l.id, w: v('w-' + l.id), h: v('h-' + l.id), price: v('p-' + l.id) })) }, () => 'Saved');
+    saveSettings({ open: s.open, fee: v('fee'), gap: v('gap'), paper: v('paper'), tags: Object.fromEntries(TAGS.map(t => [t.id, v('t-' + t.id)])), labels: s.labels.map(l => ({ id: l.id, w: v('w-' + l.id), h: v('h-' + l.id), price: v('p-' + l.id) })) }, () => 'Saved');
   }
 });
 async function saveSettings(s, done) {
@@ -218,6 +234,7 @@ document.addEventListener('input', e => {
   else if (t.id === 'sqMsg') { x.msg = t.value; link(q); }
   else {
     if (t.id === 'sqFee') x.fee = v ?? 0;
+    else if (t.id === 'sqPaper') x.paperPrice = v;
     else if (t.id === 'sqExtra') x.extra = v || 0;
     else if (t.id === 'sqDisc') x.discount = v || 0;
     else if (t.id.startsWith('sqi-')) (x.itemPrice ||= {})[t.id.slice(4)] = v ?? 0;
@@ -233,7 +250,7 @@ document.body.insertAdjacentHTML('beforeend', `<dialog id="sqz" aria-labelledby=
 function openSheet(i) { Object.assign(Z, { q: Q(), sheets: calc(Q()).sheets }); $('sqz').showModal(); showSheet(i); $('sqzView').focus({ preventScroll: true }); }
 function showSheet(i) {
   Z.i = i; const b = Z.sheets[i], many = Z.sheets.length > 1, counts = {}, o = Z.q.order, cfg = calc(Z.q).cfg;
-  $('sqzTitle').textContent = (many ? `Sheet ${i + 1} of ${Z.sheets.length}` : 'Full gang sheet') + `: ${b.size.name}, ${b.size.w} × ${b.size.h} mm`;
+  $('sqzTitle').textContent = (many ? `Sheet ${i + 1} of ${Z.sheets.length}` : 'Full sheet') + `: ${b.size.name}, ${b.size.w} × ${b.size.h} mm`;
   $('sqzTabs').innerHTML = many ? Z.sheets.map((s, n) => `<button type="button" class="btn" data-sqz="${n}" aria-pressed="${n === i}">Sheet ${n + 1}</button>`).join('') : '';
   $('sqzView').innerHTML = sheetSvgs(Z.q, [b], 1, 'z' + i).match(/<svg[\s\S]*<\/svg>/)[0];
   b.placed.forEach(r => { const l = labelOf(o, cfg, r.item), k = o.kids[r.item.ki].name; ((counts[k] ||= {})[l.id] ||= { l, n: 0 }).n++; });

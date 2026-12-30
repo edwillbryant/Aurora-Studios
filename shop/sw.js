@@ -1,6 +1,6 @@
 /* Aurora shop app: lets the app be installed and opens its screen without a connection.
    Data always comes live from the Google Sheet; only the app's own files are kept. */
-const CACHE = 'aurora-shop-v3';
+const CACHE = 'aurora-shop-v4';
 const FILES = ['/shop/', '/shop/app.js', '/shop/school.js', '/shop/school.css', '/shop/costing.js', '/shop/costing.css', '/shop/quote-engine.js', '/back-to-school/core.js', '/shop/manifest.webmanifest', '/shop/icon-192.png', '/uv-dtf-printing/gang-sheet/config.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -12,15 +12,18 @@ const rand = (n, d = 0) => (n < 0 ? '-R' : 'R') + Math.abs(n).toLocaleString('en
 const num = v => { const n = parseFloat(v); return isFinite(n) && n >= 0 ? n : 0; };
 const FILM = 30;   // cm that can be printed across the film
 
-/* Things bought in packs: key, name, note, colour dot, unit of the pack, used per metre ('m') or per month ('mo'), use is from the quote ('q') or an estimate ('a').
+/* Things bought in packs: key, name, note, colour dot, unit of the pack, used per metre ('m'), per A4 page ('pg') or per month ('mo'), use is from the quote ('q') or an estimate ('a').
    Each has three figures: key_p (pack price), key_s (pack size), key_u (how much is used). */
 const PACKS = [
   ['film', 'A/B film roll', '31 cm wide', '', 'm', 'm', 'q'],
   ['inkC', 'Cyan ink', '', '#00a3e0', 'ml', 'm', 'a'], ['inkM', 'Magenta ink', '', '#e0007a', 'ml', 'm', 'a'],
   ['inkY', 'Yellow ink', '', '#f2c200', 'ml', 'm', 'a'], ['inkK', 'Black ink', '', '#111', 'ml', 'm', 'a'],
   ['inkW', 'White ink', '', '#fff', 'ml', 'm', 'a'], ['inkV', 'Varnish', '', '#cfd8dc', 'ml', 'm', 'a'],
+  ['jet', 'Brother BTD100 ink', 'set of 4 bottles', '', 'ml', 'pg', 'a'],
   ['clean', 'UV ink cleaner', '', '', 'ml', 'mo', 'a'], ['spray', 'Alcohol spray cleaner', '', '', 'ml', 'mo', 'a'],
   ['wipes', 'Microfibre wipes', '', '', 'pcs', 'mo', 'a']];
+
+const PER = { m: 'metre', pg: 'page', mo: 'month' };
 
 /* ---------- The sums ---------- */
 const per = (k, s) => num(s[k + '_s']) > 0 ? num(s[k + '_p']) / num(s[k + '_s']) * num(s[k + '_u']) : 0;
@@ -31,6 +34,13 @@ function costs(s) {
   const heads = num(s.headLife) > 0 ? num(s.headP) * num(s.heads) / num(s.headLife) : 0;
   const stand = num(s.standW) / 1000 * num(s.standH) * num(s.rate), service = num(s.visit) * num(s.visits) / 12;
   return { cap: num(s.quote) + num(s.train), raw, consM, kwhM, powM, metre: consM + powM, heads, stand, service, fix: packs('mo') + heads + stand + service + num(s.other) };
+}
+/* Stickers printed with the inkjet printer on A4 photo sticker paper: what one page costs, and how many of w x h mm fit on it (sizes in mm). */
+const A4 = { name: 'A4 sticker paper', w: 210, h: 297, margin: 5 };
+const pageCost = s => (num(s.paper_s) > 0 ? num(s.paper_p) / num(s.paper_s) : 0) + per('jet', s);
+function perPage(w, h, gap) {
+  const grid = (a, b) => Math.floor((A4.w - 2 * A4.margin + gap) / (a + gap) + 1e-9) * Math.floor((A4.h - 2 * A4.margin + gap) / (b + gap) + 1e-9);
+  return Math.max(grid(w, h), grid(h, w));
 }
 /* Metres of film a sheet takes, turned the way that uses the least. */
 function filmLength(z) {
@@ -81,7 +91,7 @@ function jobSums() {
 }
 function jobView() {
   const f = (k, name, v, unit, pre = '', ph = '') => `<label>${name}<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-cojob="${k}" value="${v ?? ''}" placeholder="${ph}">${unit ? `<span>${unit}</span>` : ''}</span></label>`;
-  return `<div class="card"><h2>Cost one print</h2><p class="note" style="margin-top:0">For a print you made or want to quote.</p>
+  return `<div class="card"><h2>Cost one UV DTF print</h2><p class="note" style="margin-top:0">For a print you made or want to quote. Stickers on A4 paper have their own card below.</p>
     <div class="filters">${['', ...sheets().map(z => z.name)].map(x => `<button type="button" data-cosize="${esc(x)}" class="${x === job.sheet ? 'on' : ''}" aria-pressed="${x === job.sheet}">${esc(x) || 'Own size'}</button>`).join('')}</div>
     <div class="co-job">${job.sheet ? '' : f('w', 'Width', job.w, 'cm') + f('h', 'Height', job.h, 'cm')}${f('n', 'How many', job.n)}${f('price', 'You charged, in total', job.price, '', 'R', job.sheet ? 'website price' : '')}${f('other', 'Other costs, in total', job.other, '', 'R', '0')}</div>
     <p class="note">Other costs: the cup or blank it went on, packaging, anything else you paid. Leave delivery out of both amounts. Small prints are placed next to each other across the film.</p>
@@ -90,6 +100,31 @@ function jobView() {
 function jobShow() {
   const r = jobSums(), line = (a, b, c = '') => `<div class="${c}"><dt>${a}</dt><dd>${b}</dd></div>`;
   put('coJob', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line(`Printing (${r.len.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} m of film)`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It cost you', rand(r.total, 2), 'b')}${r.price == null ? '' : line('You charged', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${r.price == null ? 'Type what you charged to see the profit. ' : ''}Before your time and the monthly running costs. To keep half of the price, charge ${rand(Math.ceil(r.total * 2))}.</p>`);
+}
+/* ---------- Stickers on A4 paper (inkjet) ---------- */
+let stick = { id: null, w: '', h: '', n: 12, price: null, other: '' };   // id '' = own size
+const paperLabels = () => window.AuroraSchool.withSizes(app().D.school && app().D.school.settings.labels).filter(l => l.paper);
+const gapMm = () => { const s = app().D.school; return s ? num(s.settings.gap) : 3; };
+function stickSums() {
+  const l = paperLabels().find(x => x.id === stick.id), n = Math.ceil(num(stick.n));
+  if (!l && !(known(stick.w) && known(stick.h))) return { why: 'Type how wide and how high one sticker is.' };
+  if (!known(S().paper_p) || !known(S().paper_s)) return { why: 'First fill in what a pack of sticker paper costs, under What you pay.' };
+  const fit = perPage(num(l ? l.w : stick.w), num(l ? l.h : stick.h), gapMm());
+  if (!fit) return { why: 'That is too big for an A4 page.' };
+  const pages = Math.ceil(n / fit), print = pages * pageCost(S()), other = num(stick.other), total = print + other;
+  return { n, fit, pages, print, other, total, price: stick.price, profit: stick.price == null ? null : stick.price - total };
+}
+function stickView() {
+  const ls = paperLabels(); if (stick.id == null || (stick.id && !ls.some(l => l.id === stick.id))) stick.id = ls.length ? ls[0].id : '';
+  const f = (k, name, unit, pre = '', ph = '') => `<label>${name}<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-costick="${k}" value="${stick[k] ?? ''}" placeholder="${ph}">${unit ? `<span>${unit}</span>` : ''}</span></label>`;
+  return `<div class="card"><h2>Stickers on A4 paper</h2><p class="note" style="margin-top:0">For stickers you print with the inkjet printer on photo sticker paper, like the book labels. No UV DTF film or ink is counted.</p>
+    <div class="filters">${[...ls, { id: '', name: 'Own size' }].map(l => `<button type="button" data-costicker="${l.id}" class="${l.id === stick.id ? 'on' : ''}" aria-pressed="${l.id === stick.id}">${esc(l.name)}${l.id ? ` (${l.w} × ${l.h} mm)` : ''}</button>`).join('')}</div>
+    <div class="co-job">${stick.id ? '' : f('w', 'Width', 'mm') + f('h', 'Height', 'mm')}${f('n', 'How many stickers')}${f('price', 'You charge, in total', '', 'R')}${f('other', 'Other costs, in total', '', 'R', '0')}</div>
+    <div id="coStick" role="status"></div></div>`;
+}
+function stickShow() {
+  const r = stickSums(), line = (a, b, c = '') => `<div class="${c}"><dt>${a}</dt><dd>${b}</dd></div>`;
+  put('coStick', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line('Fit on one A4 page', r.fit)}${line(`${r.pages} page${r.pages === 1 ? '' : 's'} at ${rand(pageCost(S()), 2)}`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It costs you', rand(r.total, 2) + (r.n ? ` <small>${rand(r.total / r.n, 2)} a sticker</small>` : ''), 'b')}${r.price == null ? '' : line('You charge', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${per('jet', S()) ? 'The ink is an estimate. ' : '<b>Ink is not counted yet.</b> Fill it in under What you pay. '}${r.price == null ? 'Type what you charge to see the profit. ' : ''}Whole pages are counted, with ${gapMm()} mm between stickers. Your time still comes off the profit.</p>`);
 }
 /* Cost and profit of a gang sheet order. Delivery is left out: the customer pays it and it goes to the courier. */
 function orderCost(o) {
@@ -110,7 +145,7 @@ function monthSums(orders) {
 const tag = x => `<span class="co-src ${x}">${x === 'q' ? 'quote' : 'estimate'}</span>`;
 const inp = (k, name, unit = '', pre = '') => `<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-co="${k}" value="${S()[k] ?? ''}" aria-label="${esc(name)}">${unit ? `<span>${unit}</span>` : ''}</span>`;
 const packRow = ([k, n, note, dot, unit, b, src]) => `<div class="co-row"><div class="n">${dot ? `<i style="background:${dot}"></i>` : ''}${n}${note ? ` <small>${note}</small>` : ''}</div>
-  <label>Pack price${inp(k + '_p', n + ' pack price', '', 'R')}</label><label>Pack size${inp(k + '_s', n + ' pack size', unit)}</label><label>Use per ${b === 'm' ? 'metre' : 'month'} ${src === 'a' ? '(est.)' : ''}${inp(k + '_u', n + ' used', unit)}</label><div class="c" id="co-${k}"></div></div>`;
+  <label>Pack price${inp(k + '_p', n + ' pack price', '', 'R')}</label><label>Pack size${inp(k + '_s', n + ' pack size', unit)}</label><label>Use per ${PER[b]} ${src === 'a' ? '(est.)' : ''}${inp(k + '_u', n + ' used', unit)}</label><div class="c" id="co-${k}"></div></div>`;
 const oneRow = (k, n, note, src, unit, pre, out) => `<div class="co-row one"><div class="n">${n} ${tag(src)}${note ? `<small>${note}</small>` : ''}</div>${inp(k, n, unit, pre)}<div class="c" ${out ? `id="co-${out}"` : ''}></div></div>`;
 const group = (id, title, body) => `<details class="co-group" data-cogroup="${id}" ${open[id] ? 'open' : ''}><summary><b>${title}</b><span id="co-t-${id}"></span></summary>${body}</details>`;
 
@@ -123,6 +158,7 @@ function view() {
   <div class="card"><h2>What you keep on each sheet</h2><div class="co-scroll"><table class="co-table"><thead><tr><th>Sheet</th><th>Price</th><th>Costs you</th><th>You keep</th></tr></thead><tbody id="co-sheets"></tbody></table></div>
     <p class="note" style="margin-bottom:0">Prices are the ones on the website, before delivery. The cost is film, ink, waste and power. Your time and the monthly running costs still come off what you keep.</p></div>
   ${jobView()}
+  ${stickView()}
   <div class="card"><h2>Paying off the printer</h2>
     <div class="filters">${all.map(x => `<button type="button" data-cosheet="${esc(x.name)}" class="${x.name === z.name ? 'on' : ''}" aria-pressed="${x.name === z.name}">${esc(x.name)}</button>`).join('')}</div>
     <label for="coPrice">Try a price for ${esc(z.name)} (this doesn't change the website)</label><span class="co-in co-price">R<input id="coPrice" type="number" inputmode="decimal" min="0" step="5" value="${price}"></span>
@@ -137,6 +173,7 @@ function view() {
   <div class="card"><h2>What you pay</h2><p class="note" style="margin-top:0">Tap a heading to see or change its figures. ${tag('q')} comes from the printer quote. ${tag('a')} (or est.) is a guess, so put in your own once you have printed for a month. <b id="coSaved" role="status"></b></p>
     ${group('cap', 'The printer', oneRow('quote', 'Printer quote total', 'printer, stabiliser, adapter, tools, travel', 'q', '', 'R') + oneRow('train', 'Training consumables fee', '', 'q', '', 'R'))}
     ${group('ink', 'Film and ink', PACKS.filter(p => p[5] === 'm').map(packRow).join('') + oneRow('waste', 'Waste and test prints', 'added on top of film and ink', 'a', '%', '', 'waste'))}
+    ${group('paper', 'A4 sticker paper (inkjet)', `<div class="co-row"><div class="n">Photo sticker paper <small>A4</small></div><label>Pack price${inp('paper_p', 'Sticker paper pack price', '', 'R')}</label><label>Pages in a pack${inp('paper_s', 'Pages in a pack of sticker paper')}</label><span></span><div class="c" id="co-paper"></div></div>` + PACKS.filter(p => p[5] === 'pg').map(packRow).join(''))}
     ${group('pow', 'Electricity', oneRow('rate', 'Electricity price', 'on your municipal or Eskom bill', 'a', '/kWh', 'R', 'rate') + oneRow('kwP', 'Printer while printing', '', 'q', 'kW') + oneRow('kwL', 'Laminator heater', '', 'q', 'kW') + oneRow('duty', 'Laminator heater on', 'share of the printing time', 'a', '%') + oneRow('speed', 'Print speed', 'metres an hour', 'q', 'm/h', '', 'speed') + oneRow('standW', 'Standby power', 'without the laminator', 'q', 'W') + oneRow('standH', 'Hours on standby a month', '', 'a', 'h', '', 'stand'))}
     ${group('fix', 'Running costs', PACKS.filter(p => p[5] === 'mo').map(packRow).join('') + `<div class="co-row"><div class="n">Printheads <small>no warranty</small></div><label>Price each${inp('headP', 'Printhead price', '', 'R')}</label><label>In the machine${inp('heads', 'Printheads in the machine')}</label><label>Months they last (est.)${inp('headLife', 'Months a printhead lasts')}</label><div class="c" id="co-heads"></div></div>` + oneRow('visit', 'Service visit', 'call-out and travel', 'q', '', 'R') + oneRow('visits', 'Service visits a year', '', 'a', '', '', 'service') + oneRow('other', 'Packaging and marketing', 'bags, adverts, samples', 'a', '/month', 'R') + oneRow('days', 'Working days a month', 'for the figures per working day', 'a', 'days'))}
     ${data().start ? '<div class="acts"><button type="button" class="btn" data-coreset>Go back to the starting figures</button></div>' : ''}</div>
@@ -163,12 +200,13 @@ function sums() {
   const base = price || z.price;
   put('co-sens', [...new Set([0.6, 0.8, 1, 1.2, 1.5, 2].map(f => f === 1 ? base : Math.round(base * f / 5) * 5))].map(p => { const m = p - cost, q = n => m > 0 ? need(c, m, n).toLocaleString('en-ZA') : 'loss';
     return `<tr class="${p === base ? 'cur' : ''}"><td>${rand(p, p % 1 ? 2 : 0)}</td><td>${rand(m, 2)}</td><td>${q(12)}</td><td>${q(24)}</td></tr>`; }).join(''));
-  PACKS.forEach(([k, , , , , b]) => put('co-' + k, `${rand(per(k, s), 2)} <small>a ${b === 'm' ? 'metre' : 'month'}</small>`));
+  PACKS.forEach(([k, , , , , b]) => put('co-' + k, `${rand(per(k, s), 2)} <small>a ${PER[b]}</small>`));
   put('co-waste', `${rand(c.consM - c.raw, 2)} <small>a metre</small>`); put('co-rate', `${rand(c.powM, 2)} <small>a metre</small>`);
   put('co-speed', `${c.kwhM.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} kWh <small>a metre</small>`);
   for (const k of ['stand', 'heads', 'service']) put('co-' + k, `${rand(c[k], 2)} <small>a month</small>`);
+  put('co-paper', `${rand(pageCost(s) - per('jet', s), 2)} <small>a page</small>`); put('co-t-paper', rand(pageCost(s), 2) + ' a page');
   put('co-t-cap', rand(c.cap)); put('co-t-ink', rand(c.consM, 2) + ' a metre'); put('co-t-pow', rand(c.powM, 2) + ' a metre'); put('co-t-fix', rand(c.fix) + ' a month');
-  jobShow(); chart(c.cap, left);
+  jobShow(); stickShow(); chart(c.cap, left);
 }
 function chart(cap, left) {
   const svg = $('coChart'), W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
@@ -195,6 +233,7 @@ document.addEventListener('input', e => {
   const t = e.target; if (!$('coPrice')) return;
   if (t.dataset.co) { S()[t.dataset.co] = num(t.value); sums(); later(); }
   else if (t.dataset.cojob) { job[t.dataset.cojob] = t.dataset.cojob === 'price' && t.value === '' ? null : t.value === '' ? '' : num(t.value); jobShow(); }
+  else if (t.dataset.costick) { stick[t.dataset.costick] = t.value === '' ? (t.dataset.costick === 'price' ? null : '') : num(t.value); stickShow(); }
   else if (t.id === 'coPrice') { const z = now().z; if (t.value === '') delete prices[z.name]; else prices[z.name] = num(t.value); sums(); }
   else if (t.id === 'coPlan') { plans[now().z.name] = +t.value; sums(); }
 });
@@ -203,6 +242,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || !$('coPrice')) return;
   if (b.dataset.cosheet) { sel = b.dataset.cosheet; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-cosheet]')].find(x => x.dataset.cosheet === sel).focus({ preventScroll: true }); }
   else if (b.dataset.cosize != null) { job.sheet = b.dataset.cosize; job.price = null; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-cosize]')].find(x => x.dataset.cosize === job.sheet).focus({ preventScroll: true }); }
+  else if (b.dataset.costicker != null) { stick.id = b.dataset.costicker; stick.price = null; const y = scrollY; app().render(); scrollTo(0, y); [...document.querySelectorAll('[data-costicker]')].find(x => x.dataset.costicker === stick.id).focus({ preventScroll: true }); }
   else if ('coreset' in b.dataset) {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to replace your figures'; return; }
     clearTimeout(timer); waiting = false;
@@ -211,5 +251,5 @@ document.addEventListener('click', async e => {
   }
 });
 addEventListener('resize', () => { if ($('coPrice')) sums(); });
-return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, monthSums, filmFor, costs, filmLength, need };
+return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, monthSums, A4, perPage, paperCost: pages => data() && num(S().paper_p) ? pages * pageCost(S()) : null, filmFor, costs, filmLength, need };
 })();

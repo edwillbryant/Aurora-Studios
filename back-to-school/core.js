@@ -4,12 +4,13 @@
    The label sizes below are the starting sizes; the ones Michelle sets in the shop app replace them. */
 window.AuroraSchool = (() => {
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// paper: printed with the inkjet printer on A4 photo sticker paper, not on a UV DTF gang sheet.
 const LABELS = [
   { id: 'pencil', name: 'Pencils and pens', one: 'pencil label', many: 'pencil labels', hint: 'One label for each pencil, pen, crayon, etc.', w: 50, h: 8 },
   { id: 'small', name: 'Small items', one: 'small label', many: 'small labels', hint: 'Sharpener, glue stick, eraser cover, calculator, etc.', w: 35, h: 12 },
   { id: 'ruler', name: 'Rulers, 15 cm', group: 'Rulers', one: 'label for a 15 cm ruler', many: 'labels for 15 cm rulers', hint: '15 cm ruler', w: 90, h: 12 },
   { id: 'ruler30', name: 'Rulers, 30 cm', group: 'Rulers', one: 'label for a 30 cm ruler', many: 'labels for 30 cm rulers', hint: '30 cm ruler', w: 150, h: 12 },
-  { id: 'book', name: 'Books and files', one: 'book label', many: 'book labels', hint: 'Name, grade and subject, for plastic-covered books', w: 80, h: 45 },
+  { id: 'book', name: 'Books and files', one: 'book label', many: 'book labels', hint: 'Name, grade and subject, for plastic-covered books. Printed on photo sticker paper', w: 80, h: 45, paper: true },
   { id: 'case', name: 'Pencil cases', one: 'pencil case label', many: 'pencil case labels', hint: 'Plastic or metal cases', bold: 'NO FABRIC PENCIL CASES.', then: 'Rather consider a 3D printed tag', w: 80, h: 40 },
   { id: 'lunch', name: 'Lunch boxes', group: 'Lunch boxes and water bottles', one: 'lunch box label', many: 'lunch box labels', hint: 'Lunch box', w: 100, h: 60 },
   { id: 'bottle', name: 'Water bottles', group: 'Lunch boxes and water bottles', one: 'bottle label', many: 'bottle labels', hint: 'Water bottle', w: 60, h: 80 }
