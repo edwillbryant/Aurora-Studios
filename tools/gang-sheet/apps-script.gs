@@ -1400,7 +1400,7 @@ const SCHOOL_FOLDER = 'Aurora school quotes';
 const SCHOOL_HEAD = ['Quote', 'Date', 'Name', 'WhatsApp', 'Email', 'Delivery', 'Needed by', 'Children', 'Labels', 'Tags and timetables', 'Status', 'Total (R)', 'Notes', 'Files', 'Data (do not edit)', 'Prices (do not edit)'];
 const SC = { no: 1, date: 2, status: 11, total: 12, files: 14, data: 15, edit: 16 };
 const SCHOOL_STATUS = ['New', 'Quoted', 'Accepted', 'Printed', 'Declined'];
-const SCHOOL_LABELS = { pencil: [50, 8], small: [35, 12], ruler: [90, 12], ruler30: [150, 12], book: [80, 45], case: [80, 40], lunch: [100, 60], bottle: [60, 80] };   // id: [width, height] in mm
+const SCHOOL_LABELS = { pencil: [50, 8], small: [35, 12], ruler: [90, 12], ruler30: [150, 12], book: [70, 70], case: [80, 40], lunch: [100, 60], bottle: [60, 80] };   // id: [width, height] in mm
 const SCHOOL_TAGS = ['bagL', 'bagN', 'subject', 'timeA', 'timeC', 'timeW'];
 const SCHOOL_ACRYLIC = ['Blue', 'Pink', 'Purple', 'Green', 'Red'];
 

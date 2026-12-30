@@ -36,9 +36,10 @@ function costs(s) {
   return { cap: num(s.quote) + num(s.train), raw, consM, kwhM, powM, metre: consM + powM, heads, stand, service, fix: packs('mo') + heads + stand + service + num(s.other) };
 }
 /* Stickers printed with the inkjet printer on A4 photo sticker paper: what one page costs, and how many of w x h mm fit on it (sizes in mm). */
-const A4 = { name: 'A4 sticker paper', w: 210, h: 297, margin: 5 };
+const A4 = { name: 'A4 sticker paper', w: 210, h: 297, margin: 5, gap: 2 };   // 2 mm between stickers: enough to cut, and 8 of 70 x 70 fit instead of 6
 const pageCost = s => (num(s.paper_s) > 0 ? num(s.paper_p) / num(s.paper_s) : 0) + per('jet', s);
-function perPage(w, h, gap) {
+function perPage(w, h) {
+  const gap = A4.gap;
   const grid = (a, b) => Math.floor((A4.w - 2 * A4.margin + gap) / (a + gap) + 1e-9) * Math.floor((A4.h - 2 * A4.margin + gap) / (b + gap) + 1e-9);
   return Math.max(grid(w, h), grid(h, w));
 }
@@ -102,14 +103,13 @@ function jobShow() {
   put('coJob', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line(`Printing (${r.len.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} m of film)`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It cost you', rand(r.total, 2), 'b')}${r.price == null ? '' : line('You charged', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${r.price == null ? 'Type what you charged to see the profit. ' : ''}Before your time and the monthly running costs. To keep half of the price, charge ${rand(Math.ceil(r.total * 2))}.</p>`);
 }
 /* ---------- Stickers on A4 paper (inkjet) ---------- */
-let stick = { id: null, w: '', h: '', n: 12, price: null, other: '' };   // id '' = own size
+let stick = { id: null, w: '', h: '', n: 8, price: null, other: '' };   // id '' = own size
 const paperLabels = () => window.AuroraSchool.withSizes(app().D.school && app().D.school.settings.labels).filter(l => l.paper);
-const gapMm = () => { const s = app().D.school; return s ? num(s.settings.gap) : 3; };
 function stickSums() {
   const l = paperLabels().find(x => x.id === stick.id), n = Math.ceil(num(stick.n));
   if (!l && !(known(stick.w) && known(stick.h))) return { why: 'Type how wide and how high one sticker is.' };
   if (!known(S().paper_p) || !known(S().paper_s)) return { why: 'First fill in what a pack of sticker paper costs, under What you pay.' };
-  const fit = perPage(num(l ? l.w : stick.w), num(l ? l.h : stick.h), gapMm());
+  const fit = perPage(num(l ? l.w : stick.w), num(l ? l.h : stick.h));
   if (!fit) return { why: 'That is too big for an A4 page.' };
   const pages = Math.ceil(n / fit), print = pages * pageCost(S()), other = num(stick.other), total = print + other;
   return { n, fit, pages, print, other, total, price: stick.price, profit: stick.price == null ? null : stick.price - total };
@@ -124,7 +124,7 @@ function stickView() {
 }
 function stickShow() {
   const r = stickSums(), line = (a, b, c = '') => `<div class="${c}"><dt>${a}</dt><dd>${b}</dd></div>`;
-  put('coStick', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line('Fit on one A4 page', r.fit)}${line(`${r.pages} page${r.pages === 1 ? '' : 's'} at ${rand(pageCost(S()), 2)}`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It costs you', rand(r.total, 2) + (r.n ? ` <small>${rand(r.total / r.n, 2)} a sticker</small>` : ''), 'b')}${r.price == null ? '' : line('You charge', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${per('jet', S()) ? 'The ink is an estimate. ' : '<b>Ink is not counted yet.</b> Fill it in under What you pay. '}${r.price == null ? 'Type what you charge to see the profit. ' : ''}Whole pages are counted, with ${gapMm()} mm between stickers. Your time still comes off the profit.</p>`);
+  put('coStick', r.why ? `<p class="note">${r.why}</p>` : `<dl class="co-sum">${line('Fit on one A4 page', r.fit)}${line(`${r.pages} page${r.pages === 1 ? '' : 's'} at ${rand(pageCost(S()), 2)}`, rand(r.print, 2))}${r.other ? line('Other costs', rand(r.other, 2)) : ''}${line('It costs you', rand(r.total, 2) + (r.n ? ` <small>${rand(r.total / r.n, 2)} a sticker</small>` : ''), 'b')}${r.price == null ? '' : line('You charge', rand(r.price, 2)) + line(r.profit < 0 ? 'Your loss' : 'Your profit', rand(Math.abs(r.profit), 2) + (r.price > 0 && r.profit >= 0 ? ` <small>${Math.round(r.profit / r.price * 100)}% of the price</small>` : ''), 'big ' + (r.profit < 0 ? 'loss' : 'keep'))}</dl><p class="note" style="margin-bottom:0">${per('jet', S()) ? 'The ink is an estimate. ' : '<b>Ink is not counted yet.</b> Fill it in under What you pay. '}${r.price == null ? 'Type what you charge to see the profit. ' : ''}Whole pages are counted, with ${A4.gap} mm between stickers. Your time still comes off the profit.</p>`);
 }
 /* Cost and profit of a gang sheet order. Delivery is left out: the customer pays it and it goes to the courier. */
 function orderCost(o) {

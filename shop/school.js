@@ -23,7 +23,7 @@ function calc(q) {
     const cfg = { ...q.cfg, labels: withSizes(q.cfg.labels) }, o = q.order, items = itemsOf(o, cfg);
     // Book labels go on A4 sticker paper (inkjet), the rest on UV DTF gang sheets. Quotes from before that (no cfg.paper) keep their sums.
     const A4 = window.CostingScreen.A4, onPaper = it => cfg.paper !== undefined && !!labelOf(o, cfg, it).paper;
-    const uv = QuoteEngine.plan(items.filter(it => !onPaper(it)), cfg.sizes, cfg.gap, cfg.margin), pp = QuoteEngine.plan(items.filter(onPaper), [{ ...A4, price: 1 }], cfg.gap, A4.margin);
+    const uv = QuoteEngine.plan(items.filter(it => !onPaper(it)), cfg.sizes, cfg.gap, cfg.margin), pp = QuoteEngine.plan(items.filter(onPaper), [{ ...A4, price: 1 }], A4.gap, A4.margin);
     c = { cfg, items, onPaper, price: uv.price, gang: uv.sheets, pages: pp.sheets, sheets: [...uv.sheets, ...pp.sheets], tooBig: [...uv.tooBig, ...pp.tooBig], tags: tagsOf(o), delivery: +cfg.delivery || 0,
       fee: cfg.fee * o.kids.filter((k, i) => items.some(it => it.ki === i)).length };
     plans.set(q, c);
@@ -34,9 +34,9 @@ function calc(q) {
    else her usual price, else this label's share of the price of its sheets (by the space it takes), rounded up to 10c.
    No price for a page of sticker paper yet: null, so it is still to price. */
 function itemLines(q, r) {
-  const m = {}, g = r.cfg.gap, sp = l => (l.w + g) * (l.h + g), all = p => r.items.reduce((t, it) => t + (r.onPaper(it) === p ? sp(it) : 0), 0), page = pagePrice(q);
+  const m = {}, g = p => p ? window.CostingScreen.A4.gap : r.cfg.gap, sp = (l, p) => (l.w + g(p)) * (l.h + g(p)), all = p => r.items.reduce((t, it) => t + (r.onPaper(it) === p ? sp(it, p) : 0), 0), page = pagePrice(q);
   r.items.forEach(it => { const key = it.id === 'own' ? 'own' + it.ki : it.id; (m[key] ||= { key, l: labelOf(q.order, r.cfg, it), paper: r.onPaper(it), n: 0 }).n++; });
-  return Object.values(m).map(x => { const each = q.edit.itemPrice?.[x.key] ?? x.l.price ?? (x.paper && page == null ? null : Math.ceil((x.paper ? page * r.pages.length : r.price) * sp(x.l) / all(x.paper) * 10 - 1e-6) / 10); return { ...x, each, sub: Math.round((each || 0) * x.n * 100) / 100 }; });
+  return Object.values(m).map(x => { const each = q.edit.itemPrice?.[x.key] ?? x.l.price ?? (x.paper && page == null ? null : Math.ceil((x.paper ? page * r.pages.length : r.price) * sp(x.l, x.paper) / all(x.paper) * 10 - 1e-6) / 10); return { ...x, each, sub: Math.round((each || 0) * x.n * 100) / 100 }; });
 }
 /* What she charges for one A4 page of sticker paper; null = not decided yet. */
 const pagePrice = q => q.edit.paperPrice !== undefined ? q.edit.paperPrice : q.cfg.paper ?? null;
