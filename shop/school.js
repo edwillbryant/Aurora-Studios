@@ -38,6 +38,13 @@ function itemLines(q, r) {
   r.items.forEach(it => { const key = it.id === 'own' ? 'own' + it.ki : it.id; (m[key] ||= { key, l: labelOf(q.order, r.cfg, it), paper: r.onPaper(it), n: 0 }).n++; });
   return Object.values(m).map(x => { const each = q.edit.itemPrice?.[x.key] ?? x.l.price ?? (x.paper && page == null ? null : Math.ceil((x.paper ? page * r.pages.length : r.price) * sp(x.l, x.paper) / all(x.paper) * 10 - 1e-6) / 10); return { ...x, each, sub: Math.round((each || 0) * x.n * 100) / 100 }; });
 }
+/* What a label costs Michelle, printer wear included, from the Costing screen: null when its figures aren't filled in. Book labels in a quote pay for their whole pages. Only she sees these. */
+const cents = n => Math.round(n * 100) / 100, uvCost = (l, gap) => window.CostingScreen.labelCost(l, gap, false);
+function costOf(r, x) {
+  if (x.paper) { const c = window.CostingScreen.paperCost(r.pages.length); return c && c / r.items.filter(r.onPaper).length; }
+  return uvCost(x.l, r.cfg.gap);
+}
+const costText = c => c == null ? '' : `Costs you ${rand(cents(c))} each`, below = (c, each) => c != null && each != null && cents(each) < cents(c);
 /* What she charges for one A4 page of sticker paper; null = not decided yet. */
 const pagePrice = q => q.edit.paperPrice !== undefined ? q.edit.paperPrice : q.cfg.paper ?? null;
 const byItem = q => q.edit.byItem ?? q.cfg.labels.some(l => l.price != null);
@@ -144,15 +151,23 @@ function settingsView(s) {
   <div class="sq-two"><label>Artwork and set-up per child (R)${num('sqs-fee', s.fee)}</label><label>Space between labels (mm)${num('sqs-gap', s.gap)}</label></div>
   <h3 style="margin-top:16px">Sticker paper</h3><p class="note" style="margin:0">Book labels are printed on A4 photo sticker paper with the inkjet printer, not on a gang sheet.</p><div class="sq-two"><label>You charge for one A4 page (R)${num('sqs-paper', s.paper, 'Ask me each time')}</label></div>
   <h3 style="margin-top:16px">Usual price each</h3><div class="sq-two">${TAGS.map(t => `<label>${esc(t.name)} (R)${num('sqs-t-' + t.id, s.tags[t.id], 'Ask me each time')}</label>`).join('')}</div>
-  <h3 style="margin-top:16px">Labels</h3><p class="note" style="margin:0">Leave the price empty to work it out from the gang sheet, or for book labels from the A4 page.</p>
+  <h3 style="margin-top:16px">Labels</h3><p class="note" style="margin:0">Leave the price empty to work it out from the gang sheet, or for book labels from the A4 page. What a label costs you includes printer wear and comes from your figures under Costing.</p>
   <div class="sq-lab sq-labh"><span></span><span>Wide (mm)</span><span>High (mm)</span><span>Each (R)</span></div>
-  ${withSizes(s.labels).map(l => `<div class="sq-lab"><span>${esc(l.name)}</span>${num('sqs-w-' + l.id, l.w, '', `aria-label="${esc(l.name)} width"`)}${num('sqs-h-' + l.id, l.h, '', `aria-label="${esc(l.name)} height"`)}${num('sqs-p-' + l.id, l.price, '-', `aria-label="${esc(l.name)} price each"`)}</div>`).join('')}
+  ${withSizes(s.labels).map(l => `<div class="sq-lab"><span>${esc(l.name)}<small id="sqs-c-${l.id}"></small></span>${num('sqs-w-' + l.id, l.w, '', `aria-label="${esc(l.name)} width"`)}${num('sqs-h-' + l.id, l.h, '', `aria-label="${esc(l.name)} height"`)}${num('sqs-p-' + l.id, l.price, '-', `aria-label="${esc(l.name)} price each"`)}</div>`).join('')}
   <div class="acts"><button type="button" class="btn main" data-sq-saveset>Save prices and sizes</button></div></details>`;
 }
-/* What the sticker paper costs Michelle, from the Costing screen. */
-function paperNote(r) {
-  const c = r.pages.length && window.CostingScreen.paperCost(r.pages.length); if (!c) return '';
-  return `<p class="note">Sticker paper and ink cost you ${rand(Math.round(c * 100) / 100)} for ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}. Only you see this.</p>`;
+/* Under each price: what the label costs her, in amber when she charges less than that. */
+function showCost(id, c, each) { const e = $(id), low = below(c, each); e.textContent = costText(c) + (low ? ', more than your price' : ''); e.classList.toggle('sq-warn', low); }
+function showCosts(r) {
+  const cs = r.lines.map(x => costOf(r, x)), all = cs.reduce((t, c, i) => t + c * r.lines[i].n, 0), e = $('sqCost'); if (!e) return;
+  if (r.how === 'item') r.lines.forEach((x, i) => showCost('sqc-' + x.key, cs[i], x.each));
+  e.hidden = !cs.length || cs.includes(null); const d = cents(r.labels - all);
+  e.className = 'note' + (!r.noPage && d < 0 ? ' sq-warn' : '');
+  e.textContent = `These labels cost you about ${rand(cents(all))} to print, printer wear included` + (r.noPage ? '.' : d < 0 ? `, so you lose ${rand(-d)}.` : `, so you keep ${rand(d)} of the ${rand(r.labels)}.`) + ' Your time is not counted. Only you see this.';
+}
+function setCosts() {
+  const v = id => +$('sqs-' + id).value; if (!$('sqSet')) return;
+  withSizes(data().settings.labels).forEach(l => showCost('sqs-c-' + l.id, window.CostingScreen.labelCost({ w: v('w-' + l.id), h: v('h-' + l.id) }, v('gap'), !!l.paper), $('sqs-p-' + l.id).value === '' ? null : v('p-' + l.id)));
 }
 function detailView(q) {
   const o = q.order, r = sums(q), need = o.c.need ? new Date(o.c.need + 'T00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'long' }) : 'Not given';
@@ -172,8 +187,8 @@ function detailView(q) {
     ${r.sheets.length ? `<div class="sq-seg" role="group" aria-label="How the labels are charged">${['item', 'bundle', 'sheet'].map(h => `<button type="button" class="btn" data-sq-by="${h}" aria-pressed="${r.how === h}">${SOLD[h]}</button>`).join('')}</div>` + (r.how === 'bundle'
       ? `<div class="sq-line"><label for="sqBundle">Bundle price, all ${r.items.length} labels</label>${num('sqBundle', q.edit.bundlePrice, 'Price')}</div>`
       : r.how === 'item'
-      ? r.lines.map(x => `<div class="sq-line"><label for="sqi-${x.key}">${x.n} × ${esc(x.l.name)}, price each</label><span class="each">${num('sqi-' + x.key, x.each)}<b id="sqsub-${x.key}"></b></span></div>`).join('') + '<p class="note" id="sqCompare"></p>'
-      : (r.gang.length ? `<div class="sq-line"><span>Gang sheets: ${esc(sheetNames(r.gang))}</span><span>${rand(r.price)}</span></div>` : '') + (r.pages.length ? `<div class="sq-line"><label for="sqPaper">${esc(sheetNames(r.pages))}, price per page</label>${num('sqPaper', r.page, 'Price')}</div>` : '')) + paperNote(r) : ''}
+      ? r.lines.map(x => `<div class="sq-line"><label for="sqi-${x.key}">${x.n} × ${esc(x.l.name)}, price each<small id="sqc-${x.key}"></small></label><span class="each">${num('sqi-' + x.key, x.each)}<b id="sqsub-${x.key}"></b></span></div>`).join('') + '<p class="note" id="sqCompare"></p>'
+      : (r.gang.length ? `<div class="sq-line"><span>Gang sheets: ${esc(sheetNames(r.gang))}</span><span>${rand(r.price)}</span></div>` : '') + (r.pages.length ? `<div class="sq-line"><label for="sqPaper">${esc(sheetNames(r.pages))}, price per page</label>${num('sqPaper', r.page, 'Price')}</div>` : '')) + '<p class="note" id="sqCost"></p>' : ''}
     <div class="sq-line"><label for="sqFee">Artwork and set-up</label>${num('sqFee', r.fee)}</div>
     ${r.tags.map(t => `<div class="sq-line"><label for="sqt-${t.id}">${t.n} × ${esc(t.name)}, price each</label>${num('sqt-' + t.id, t.each, 'Price')}</div>`).join('')}
     <div class="sq-line"><label for="sqExtra">Extra (rush, difficult artwork)</label>${num('sqExtra', q.edit.extra || '')}</div>
@@ -186,7 +201,7 @@ function detailView(q) {
 }
 /* Fill in the sums and the message without redrawing the boxes being typed in. */
 function totals(q) {
-  const r = sums(q); $('sqTotal').textContent = rand(r.total);
+  const r = sums(q); $('sqTotal').textContent = rand(r.total); showCosts(r);
   if ($('sqCompare')) {
     r.lines.forEach(x => $('sqsub-' + x.key).textContent = rand(x.sub));
     const d = Math.round((r.labels - r.bySheet) * 100) / 100;
@@ -210,7 +225,7 @@ async function loadPics(q) {
   }
 }
 /* After app.js has put view() on the screen. */
-function after() { const q = sel && Q(); if (q) { totals(q); loadPics(q); } }
+function after() { const q = sel && Q(); if (q) { totals(q); loadPics(q); } else setCosts(); }
 function show(no) { flush(); sel = no; app().render(); scrollTo(0, 0); }
 
 document.addEventListener('click', async e => {
@@ -236,7 +251,8 @@ async function saveSettings(s, done) {
 document.addEventListener('toggle', e => { if (e.target.id === 'sqSet') settingsOpen = e.target.open; }, true);
 document.addEventListener('input', e => {
   const t = e.target, q = data() && sel && Q(); if (t.id === 'sqInfo') { $('sqInfoWa').href = waUrl(t.value); return; }
-  if (!q || !/^sq/.test(t.id) || t.id.startsWith('sqs-')) return;
+  if (/^sqs-/.test(t.id)) { setCosts(); return; }
+  if (!q || !/^sq/.test(t.id)) return;
   const v = t.value === '' ? null : Math.max(0, +t.value || 0), x = q.edit;
   if (t.id === 'sqStatus') q.status = t.value;
   else if (t.id === 'sqMsg') { x.msg = t.value; link(q); }

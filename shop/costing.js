@@ -158,10 +158,20 @@ function monthSums(orders) {
 }
 
 const tag = x => `<span class="co-src ${x}">${x === 'q' ? 'quote' : 'estimate'}</span>`;
-const inp = (k, name, unit = '', pre = '') => `<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-co="${k}" value="${S()[k] ?? ''}" aria-label="${esc(name)}">${unit ? `<span>${unit}</span>` : ''}</span>`;
+const inp = (k, name, unit = '', pre = '') => `<span class="co-in">${pre}<input type="number" inputmode="decimal" min="0" step="any" data-co="${k}" value="${S()[k] ?? USE[k] ?? ''}" aria-label="${esc(name)}">${unit ? `<span>${unit}</span>` : ''}</span>`;
 const packRow = ([k, n, note, dot, unit, b, src]) => `<div class="co-row"><div class="n">${dot ? `<i style="background:${dot}"></i>` : ''}${n}${note ? ` <small>${note}</small>` : ''}</div>
   <label>Pack price${inp(k + '_p', n + ' pack price', '', 'R')}</label><label>Pack size${inp(k + '_s', n + ' pack size', unit)}</label><label>Use per ${PER[b]} ${src === 'a' ? '(est.)' : ''}${inp(k + '_u', n + ' used', unit)}</label><div class="c" id="co-${k}"></div></div>`;
 const oneRow = (k, n, note, src, unit, pre, out) => `<div class="co-row one"><div class="n">${n} ${tag(src)}${note ? `<small>${note}</small>` : ''}</div>${inp(k, n, unit, pre)}<div class="c" ${out ? `id="co-${out}"` : ''}></div></div>`;
+/* What one school label of l.w x l.h mm costs, with its share of the printer (paid off over `life` years), the printheads and the service visits, spread over the film printed in a month (`mpm` metres).
+   On sticker paper (A4, inkjet): its share of a full page. null = the figures are not filled in yet. */
+const USE = { life: 5, mpm: 20 };   // Claude's guesses, until Michelle types her own
+const use = (s, k) => num(s[k]) || USE[k];
+const wear = (s, c = costs(s)) => (c.cap / (12 * use(s, 'life')) + c.heads + c.service) / use(s, 'mpm');
+function labelCost(l, gap, paper) {
+  if (!data() || !(l.w > 0 && l.h > 0)) return null; const s = S();
+  if (paper) { const n = perPage(l.w, l.h); return num(s.paper_p) && n ? pageCost(s) / n : null; }
+  const c = costs(s); return c.raw ? (l.w + gap) * (l.h + gap) / (FILM * 10 - 10) / 990 * (c.metre + wear(s, c)) : null;   // 5 mm border on every side of a metre of film
+}
 const group = (id, title, body) => `<details class="co-group" data-cogroup="${id}" ${open[id] ? 'open' : ''}><summary><b>${title}</b><span id="co-t-${id}"></span></summary>${body}</details>`;
 
 function view() {
@@ -186,7 +196,7 @@ function view() {
     <p class="note co-key"><span><i style="border-color:var(--wine)"></i>Money recovered</span><span><i style="border-color:var(--ink);border-top-style:dashed"></i>Printer fully paid</span></p></div>
   <div class="card"><h2>If ${esc(z.name)} had another price</h2><div class="co-scroll"><table class="co-table"><thead><tr><th>Price</th><th>You keep</th><th>Sell a month for 12 months</th><th>For 24 months</th></tr></thead><tbody id="co-sens"></tbody></table></div></div>
   <div class="card"><h2>What you pay</h2><p class="note" style="margin-top:0">Tap a heading to see or change its figures. ${tag('q')} comes from the printer quote. ${tag('a')} (or est.) is a guess, so put in your own once you have printed for a month. <b id="coSaved" role="status"></b></p>
-    ${group('cap', 'The printer', oneRow('quote', 'Printer quote total', 'printer, stabiliser, adapter, tools, travel', 'q', '', 'R') + oneRow('train', 'Training consumables fee', '', 'q', '', 'R'))}
+    ${group('cap', 'The printer', oneRow('quote', 'Printer quote total', 'printer, stabiliser, adapter, tools, travel', 'q', '', 'R') + oneRow('train', 'Training consumables fee', '', 'q', '', 'R') + oneRow('life', 'Years the printer lasts', 'spreads its price over your labels', 'a', 'years') + oneRow('mpm', 'Film you print a month', 'type your real metres once you know them', 'a', 'm', '', 'wear'))}
     ${group('ink', 'Film and ink', PACKS.filter(p => p[5] === 'm').map(packRow).join('') + oneRow('waste', 'Waste and test prints', 'added on top of film and ink', 'a', '%', '', 'waste'))}
     ${group('paper', 'A4 paper and DTF', Object.entries(PAPERS).map(([k, n]) => `<div class="co-row"><div class="n">${n} <small>A4</small></div><label>Pack price${inp(k + '_p', n + ' pack price', '', 'R')}</label><label>Sheets in a pack${inp(k + '_s', n + ' sheets in a pack')}</label><span></span><div class="c" id="co-${k}"></div></div>`).join('') + PACKS.filter(p => p[5] === 'pg').map(packRow).join(''))}
     ${group('pow', 'Electricity', oneRow('rate', 'Electricity price', 'on your municipal or Eskom bill', 'a', '/kWh', 'R', 'rate') + oneRow('kwP', 'Printer while printing', '', 'q', 'kW') + oneRow('kwL', 'Laminator heater', '', 'q', 'kW') + oneRow('duty', 'Laminator heater on', 'share of the printing time', 'a', '%') + oneRow('speed', 'Print speed', 'metres an hour', 'q', 'm/h', '', 'speed') + oneRow('standW', 'Standby power', 'without the laminator', 'q', 'W') + oneRow('standH', 'Hours on standby a month', '', 'a', 'h', '', 'stand'))}
@@ -216,6 +226,7 @@ function sums() {
   put('co-sens', [...new Set([0.6, 0.8, 1, 1.2, 1.5, 2].map(f => f === 1 ? base : Math.round(base * f / 5) * 5))].map(p => { const m = p - cost, q = n => m > 0 ? need(c, m, n).toLocaleString('en-ZA') : 'loss';
     return `<tr class="${p === base ? 'cur' : ''}"><td>${rand(p, p % 1 ? 2 : 0)}</td><td>${rand(m, 2)}</td><td>${q(12)}</td><td>${q(24)}</td></tr>`; }).join(''));
   PACKS.forEach(([k, , , , , b]) => put('co-' + k, `${rand(per(k, s), 2)} <small>a ${PER[b]}</small>`));
+  put('co-wear', `${rand(wear(s, c), 2)} <small>wear a metre</small>`);
   put('co-waste', `${rand(c.consM - c.raw, 2)} <small>a metre</small>`); put('co-rate', `${rand(c.powM, 2)} <small>a metre</small>`);
   put('co-speed', `${c.kwhM.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} kWh <small>a metre</small>`);
   for (const k of ['stand', 'heads', 'service']) put('co-' + k, `${rand(c[k], 2)} <small>a month</small>`);
@@ -272,5 +283,5 @@ document.addEventListener('click', async e => {
   }
 });
 addEventListener('resize', () => { if ($('coPrice')) sums(); });
-return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, monthSums, A4, perPage, paperCost: pages => data() && num(S().paper_p) ? pages * pageCost(S()) : null, filmFor, costs, filmLength, need };
+return { view, after: () => { if ($('coPrice')) sums(); }, busy: () => waiting || sending > 0, orderCost, monthSums, A4, perPage, paperCost: pages => data() && num(S().paper_p) ? pages * pageCost(S()) : null, labelCost, filmFor, costs, filmLength, need };
 })();
