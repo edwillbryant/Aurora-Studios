@@ -211,7 +211,7 @@ $('send').onclick = async () => {
   } finally { b.disabled = false; b.textContent = 'Ask for my quote'; }
   S.order = newOrder(); S.kid = 0; $('cok').checked = false; saveNow(); drawCustomer();
   $('page').hidden = true; $('thanks').hidden = false; scrollTo(0, 0);
-  $('thanks').innerHTML = `<div class="paper"><h1>Thank you, ${esc(o.c.name.trim().split(' ')[0])}!</h1><p>Your quote request is <b>${esc(no)}</b>. Michelle will check it and send your price on WhatsApp within 4 hours, during business hours (Monday to Friday, 9 to 5).${slowNote()} EFT details will be sent on acceptance of the quote.</p>${TEST ? '<p class="hint">This was a test request. It is marked TEST in the shop app.</p>' : ''}<a class="btn" href="/">Back to Aurora Studios</a></div>`;
+  $('thanks').innerHTML = `<div class="paper"><h1>Thank you, ${esc(o.c.name.trim().split(' ')[0])}!</h1><p>Your quote request is <b>${esc(no)}</b>. Michelle will check it and send your price on WhatsApp within 4 hours, during business hours (Monday to Friday, 9 to 5).${slowNote()} The quote is valid for 7 days. EFT details will be sent on acceptance of the quote.</p>${TEST ? '<p class="hint">This was a test request. It is marked TEST in the shop app.</p>' : ''}<a class="btn" href="/">Back to Aurora Studios</a></div>`;
 };
 
 /* ---------- Open or closed ---------- */
