@@ -135,7 +135,7 @@ function home() {
    <button class="stat s-ready" data-f="Ready"><b>${n('Ready')}</b><span>Ready to collect or send</span></button>
   </div>
   ${m ? `<div class="card" style="margin-top:16px"><div class="money" style="margin:0"><div><b>${c0(m.gross)}</b><span>Gross in ${mon} (paid by customers)</span></div><div><b${m.net < 0 ? '' : ' style="color:var(--holly)"'}>${c0(m.net)}</b><span>Net in ${mon} (after costs)</span></div></div>
-   <p class="note" style="margin:12px 0 0">Net is gross less ${m.ship ? c0(m.ship) + ' delivery, ' : ''}${c0(m.print)} printing and ${c0(m.run)} running costs for the whole month.${m.unknown ? ` The print cost of ${m.unknown} order${m.unknown === 1 ? ' is' : 's are'} not known.` : ''} Only gang sheet orders are counted. <button type="button" class="co-link" data-tab="cost">See the costs</button></p></div>` : ''}
+   <p class="note" style="margin:12px 0 0">Net is gross less ${m.ship ? c0(m.ship) + ' delivery, ' : ''}${c0(m.print)} printing and ${c0(m.run)} running costs for the whole month.${m.unknown ? ` The print cost of ${m.unknown} order${m.unknown === 1 ? ' is' : 's are'} not known.` : ''} Only web orders are counted. <button type="button" class="co-link" data-tab="cost">See the costs</button></p></div>` : ''}
   <div class="card money">${m ? '' : `<div><b>${R(thisMonth.reduce((a, o) => a + o.paid, 0))}</b><span>Paid in ${mon}</span></div>`}<div><b>${thisMonth.length}</b><span>Paid orders this month</span></div><div><b>${R(real.filter(needs.Waiting).reduce((a, o) => a + o.due, 0))}</b><span>Waiting for EFT</span></div><div><b>${D.items.filter(i => i.show).length}</b><span>Items on the website</span></div></div>
   ${School.newCount() ? `<p><button type="button" class="btn main" data-tab="school">${School.newCount()} new school quote${School.newCount() === 1 ? '' : 's'} to price</button></p>` : ''}
   <h2>Needs you</h2><div class="list">${todo.map(row).join('') || '<p class="empty">Nothing waiting. Well done!</p>'}</div>`;
@@ -145,7 +145,7 @@ function ordersView() {
   const lab = { Open: 'Open', New: 'New', Waiting: 'Waiting for EFT', Print: 'To print', Ready: 'Ready', Done: 'Done', All: 'All' };
   const all = realOrders(), s = search.toLowerCase();
   const list = all.filter(F[filter]).filter(o => !s || (o.name + ' ' + o.no + ' ' + o.phone + ' ' + o.email).toLowerCase().includes(s));
-  return `<div class="top"><div><h1>Gang sheet orders</h1><p>Tap an order to see the sheet, the customer and the print file.</p></div><button class="refresh" data-reload>Refresh</button></div>
+  return `<div class="top"><div><h1>Web orders</h1><p>Gang sheets ordered online, and school quotes you moved here. Tap an order to open it.</p></div><button class="refresh" data-reload>Refresh</button></div>
   <input type="search" id="q" placeholder="Search name, order number, phone or email" value="${esc(search)}" style="margin-bottom:10px">
   <div class="filters">${Object.keys(lab).map(k => `<button data-filter="${k}" class="${filter === k ? 'on' : ''}">${lab[k]} (${all.filter(F[k]).length})</button>`).join('')}</div>
   <div class="list">${list.slice(0, 200).map(row).join('') || '<p class="empty">No orders here.</p>'}</div>
@@ -153,13 +153,13 @@ function ordersView() {
 }
 function orderPanel(no) {
   const o = D.orders.find(x => x.no === no); if (!o) return '';
-  const s = st(o), first = String(o.name).trim().split(/\s+/)[0], cost = Costing.orderCost(o);
+  const s = st(o), first = String(o.name).trim().split(/\s+/)[0], cost = Costing.orderCost(o), school = School.has(o.no);
   const d = String(o.phone).replace(/\D/g, ''), wa = 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(`Hi ${first}, this is Aurora Studios about your order ${o.no}. `);
   return `<div class="hd"><div><h2 style="margin:0">${esc(o.name)}</h2><div style="color:var(--soft)">${esc(o.no)} · ${fdl(o.date)}</div></div><button class="x" data-close aria-label="Close">×</button></div>
   ${isTest(o) ? '<p class="err">Test order: do not print.</p>' : ''}
-  <div class="prev real" id="opic"><div class="load" style="min-height:120px">Loading the sheet picture…</div></div>
-  <div class="acts" id="olinks">${o.folder ? `<a class="btn" href="${esc(o.folder)}" target="_blank" rel="noopener">Order folder</a>` : ''}<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first)}</a></div>
-  <dl class="kv"><dt>Sheet</dt><dd>${esc(o.sheet)} × ${o.qty}${o.designs ? ` (${o.designs} designs)` : ''}</dd><dt>Delivery</dt><dd>${esc(o.where)}</dd><dt>WhatsApp</dt><dd>${esc(o.phone)}</dd><dt>Email</dt><dd>${esc(o.email)}</dd>
+  ${school ? '' : '<div class="prev real" id="opic"><div class="load" style="min-height:120px">Loading the sheet picture…</div></div>'}
+  <div class="acts" id="olinks">${school ? `<button type="button" class="btn main" data-schoolq="${esc(o.no)}">Open the school quote</button>` : ''}${o.folder ? `<a class="btn" href="${esc(o.folder)}" target="_blank" rel="noopener">Order folder</a>` : ''}<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first)}</a></div>
+  <dl class="kv">${school ? '<dt>Order</dt><dd>Back to school</dd>' : `<dt>Sheet</dt><dd>${esc(o.sheet)} × ${o.qty}${o.designs ? ` (${o.designs} designs)` : ''}</dd>`}<dt>Delivery</dt><dd>${esc(o.where)}</dd><dt>WhatsApp</dt><dd>${esc(o.phone)}</dd><dt>Email</dt><dd>${esc(o.email)}</dd>
   ${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}
   <dt>Total</dt><dd>${R(o.total)}${o.ship ? ` (incl. ${R(o.ship)} delivery)` : ''}</dd>${o.disc ? `<dt>Discount</dt><dd>−${R(o.disc)} (${esc(o.code)})</dd>` : ''}<dt>To pay</dt><dd><b>${R(o.due)}</b>${o.method ? ' · ' + esc(o.method) : ''}</dd>
   ${o.paid ? `<dt>Paid</dt><dd class="done">${R(o.paid)}${o.paidAt ? ' on ' + fdl(o.paidAt) : ''}</dd>` : ''}</dl>
@@ -382,7 +382,8 @@ document.addEventListener('click', async e => {
     else if ('reload' in ds) { busy('Loading…'); await load(); busy(''); toast('Up to date'); }
     else if (ds.f) { filter = ds.f; go('orders'); }
     else if (ds.filter) { filter = ds.filter; render(); }
-    else if (ds.order) { panel(orderPanel(ds.order)); loadFiles(ds.order); }
+    else if (ds.order) { panel(orderPanel(ds.order)); if (!School.has(ds.order)) loadFiles(ds.order); }
+    else if (ds.schoolq) { close(); go('school'); School.open(ds.schoolq); }
     else if ('close' in ds) close();
     else if ('additem' in ds) { if (tab !== 'items') go('items'); panel(itemPanel('')); }
     else if (ds.item) panel(itemPanel(ds.item));
@@ -455,7 +456,7 @@ function upd(o) {
   if (!o) return;
   const i = D.orders.findIndex(x => x.no === o.no); if (i >= 0) D.orders[i] = o;
   render();
-  if ($('#sheet').classList.contains('open') && $('#st') && $('#st').dataset.no === o.no) { const pic = $('#opic').innerHTML, links = $('#olinks').innerHTML; panel(orderPanel(o.no)); $('#opic').innerHTML = pic; $('#olinks').innerHTML = links; }
+  if ($('#sheet').classList.contains('open') && $('#st') && $('#st').dataset.no === o.no) { const keep = ['#opic', '#olinks'].filter(x => $(x)).map(x => [x, $(x).innerHTML]); panel(orderPanel(o.no)); keep.forEach(([x, h]) => { $(x).innerHTML = h; }); }
 }
 async function install() {
   if (deferredInstall) {

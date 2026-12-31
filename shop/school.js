@@ -13,6 +13,8 @@ const STATUSES = ['New', 'Quoted', 'Accepted', 'Printed', 'Declined'];
 const rand = n => 'R' + Number(n || 0).toLocaleString('en-ZA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const isTest = q => /^TEST-/.test(q.no);
 let sel = '', filter = 'All', settingsOpen = false;
+/* A quote that was moved is in the Orders tab under its own number; from then on its status is the order's. */
+const MOVED = 'In Web orders', orderOf = q => app().D.orders.find(o => o.no === q.no), place = q => orderOf(q) ? MOVED : q.status;
 const Q = () => data().quotes.find(q => q.no === sel);
 
 /* ---------- Order -> labels -> sheets -> price ---------- */
@@ -118,9 +120,9 @@ let timer = 0, waiting = null, sending = 0;
 function later(q) { if (waiting && waiting !== q) flush(); waiting = q; clearTimeout(timer); timer = setTimeout(flush, 900); say('Saving…'); }
 function say(t) { const s = $('sqSaved'); if (s) s.textContent = t; }
 async function flush() {
-  clearTimeout(timer); const q = waiting; waiting = null; if (!q) return;
+  clearTimeout(timer); const q = waiting; waiting = null; if (!q) return true;
   q.total = Math.round(sums(q).total * 100) / 100; sending++;
-  try { await app().api({ action: 'admin_school_save', no: q.no, status: q.status, edit: q.edit, total: q.total }); if (!waiting) say('Saved'); }
+  try { await app().api({ action: 'admin_school_save', no: q.no, status: q.status, edit: q.edit, total: q.total }); if (!waiting) say('Saved'); return true; }
   catch (e) { waiting ||= q; say('Not saved. Check your connection, then change something to try again.'); }
   finally { sending--; }
 }
@@ -131,11 +133,11 @@ function view() {
   const d = data();
   if (sel && Q()) return detailView(Q());
   sel = '';
-  const n = s => d.quotes.filter(q => s === 'All' || q.status === s).length, list = d.quotes.filter(q => filter === 'All' || q.status === filter), s = d.settings;
+  const n = s => d.quotes.filter(q => s === 'All' || place(q) === s).length, list = d.quotes.filter(q => filter === 'All' || place(q) === filter), s = d.settings;
   return `<div class="top"><div><h1>School quotes</h1><p>Requests from the back to school page.</p></div><button class="refresh" data-reload>Refresh</button></div>
   <div class="card tick" style="padding:16px"><div><b>The back to school page is ${s.open ? 'open' : 'closed'}</b><br><span class="note">${s.open ? 'Customers can send requests, and the main page shows a Back to school section.' : 'Customers see a “not open yet” note with your WhatsApp button. The test link still works.'} <a href="/back-to-school/${s.open ? '' : '?test=1'}" target="_blank" rel="noopener" style="color:var(--wine)">${s.open ? 'See the page' : 'Open the test page'}</a></span></div><button type="button" class="toggle" data-sq-open aria-pressed="${s.open}" aria-label="Back to school page open"></button></div>
-  <div class="filters" style="margin-top:16px">${['All', ...STATUSES].map(f => `<button type="button" data-sq-filter="${f}" class="${f === filter ? 'on' : ''}">${f}${n(f) ? ` (${n(f)})` : ''}</button>`).join('')}</div>
-  <div class="list">${list.map(q => { const kids = q.order.kids; return `<button type="button" class="row" data-sq-quote="${esc(q.no)}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(q.order.c.name)}</div><div class="m">${esc(q.no)} · ${kids.map(k => esc(k.name)).join(', ')}</div></div><div class="r"><b>${q.total == null ? 'To price' : rand(q.total)}</b><span class="chip c-${q.status}">${isTest(q) ? 'TEST ' : ''}${q.status}</span>${soldChip(q)}</div></button>`; }).join('') || `<p class="empty">${filter === 'All' ? 'No requests yet.' : 'No quotes with this status.'}</p>`}</div>
+  <div class="filters" style="margin-top:16px">${['All', ...STATUSES, MOVED].map(f => `<button type="button" data-sq-filter="${f}" class="${f === filter ? 'on' : ''}">${f}${n(f) ? ` (${n(f)})` : ''}</button>`).join('')}</div>
+  <div class="list">${list.map(q => { const kids = q.order.kids; return `<button type="button" class="row" data-sq-quote="${esc(q.no)}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(q.order.c.name)}</div><div class="m">${esc(q.no)} · ${kids.map(k => esc(k.name)).join(', ')}</div></div><div class="r"><b>${q.total == null ? 'To price' : rand(q.total)}</b><span class="chip c-${esc(place(q).split(' ')[0])}">${isTest(q) ? 'TEST ' : ''}${place(q)}</span>${soldChip(q)}</div></button>`; }).join('') || `<p class="empty">${filter === 'All' ? 'No requests yet.' : 'No quotes with this status.'}</p>`}</div>
   <div class="sq-stack" style="margin-top:24px">${infoView()}${settingsView(s)}</div>`;
 }
 function infoView() {
@@ -174,8 +176,8 @@ function detailView(q) {
   const fact = (a, b) => b ? `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>` : '';
   const num = (id, v, ph) => `<input id="${id}" type="number" min="0" step="any" inputmode="decimal" value="${v ?? ''}" placeholder="${ph || '0'}">`;
   return `<button type="button" class="btn sq-back" data-sq-back>← All quotes</button><div class="sq-stack">
-  <div class="card"><div class="sq-head"><div><h1>${esc(o.c.name)}</h1><span class="note">${esc(q.no)}, ${new Date(q.date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}</span>${soldChip(q)}</div><label>Status<select id="sqStatus">${STATUSES.map(s => `<option ${s === q.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
-    <dl class="sq-facts">${fact('Needed by', need)}${fact('WhatsApp', o.c.phone)}${fact('Email', o.c.email)}${fact('Delivery', o.c.delivery + (o.c.address ? ': ' + o.c.address : ''))}${fact('Note', o.c.notes)}</dl></div>
+  <div class="card"><div class="sq-head"><div><h1>${esc(o.c.name)}</h1><span class="note">${esc(q.no)}, ${new Date(q.date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}</span>${soldChip(q)}</div>${orderOf(q) ? '' : `<label>Status<select id="sqStatus">${STATUSES.map(s => `<option ${s === q.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`}</div>
+    <dl class="sq-facts">${fact('Needed by', need)}${fact('WhatsApp', o.c.phone)}${fact('Email', o.c.email)}${fact('Delivery', o.c.delivery + (o.c.address ? ': ' + o.c.address : ''))}${fact('Note', o.c.notes)}</dl><div id="sqMove"></div></div>
   ${o.kids.map((k, ki) => { const rows = kidRows(r.cfg, k), big = rows.length ? rows.reduce((a, b) => b[0].w * b[0].h > a[0].w * a[0].h ? b : a)[0] : r.cfg.labels[0]; return `<div class="card sq-kid"><div class="show">${labelSvg(k, big, subjects(k)[0])}</div><div><h3>${esc(k.name)}</h3>
     <dl class="sq-facts">${otherNames(k).map(([w, n]) => fact('Name on: ' + w, n)).join('')}${fact('Theme', k.nameOnly ? 'Only the name, no image' : k.theme || 'Not given, please ask')}${fact('Colour theme', k.colours || 'Not given, please ask')}${fact('Lettering', `${FONTS[k.font][0]} (${FONTS[k.font][1]})`)}${fact('Grade and extra info', k.grade)}${showSubjects(k) ? fact('Subjects', k.subjects) : ''}</dl>
     <table><tr><th>Label</th><th>Size (mm)</th><th>How many</th></tr>${rows.map(([l, n]) => `<tr><td>${esc(l.name)}</td><td>${l.w} × ${l.h}</td><td>${n}</td></tr>`).join('')}${TAGS.filter(t => k.tags[t.id]).map(t => `<tr><td>${esc(t.name)}${(t.id === 'subject' && subTags(k).length ? subLines(k) : [tagText(k, t)]).filter(Boolean).map(x => `<br><small>${esc(x)}</small>`).join('')}</td><td>${/^time/.test(t.id) ? 'Timetable' : 'Tag'}</td><td>${k.tags[t.id]}</td></tr>`).join('')}</table>
@@ -199,6 +201,27 @@ function detailView(q) {
     <div class="acts"><a class="btn wa" id="sqWa" target="_blank" rel="noopener">Open in WhatsApp</a><button type="button" class="btn" data-sq-copy="sqMsg">Copy message</button></div><p class="note">You can change the words first. Changing a price writes the message again. <span id="sqSaved"></span></p></div>
   </div>`;
 }
+/* What is still without a price, in words. */
+const todoOf = r => [...(r.noPage ? [r.how === 'bundle' ? 'the bundle' : 'book labels'] : []), ...r.miss.map(t => low(t.name))];
+/* Accepted: the button that moves it to Web orders. Moved: where it is now. */
+function moveBox(q, r) {
+  const o = orderOf(q), todo = todoOf(r), total = Math.round(r.total * 100) / 100, no = esc(q.no);
+  $('sqMove').className = o || /^(Accepted|Printed)$/.test(q.status) ? 'sq-move' : ''; if (!$('sqMove').className) { $('sqMove').innerHTML = ''; return; }
+  $('sqMove').innerHTML = o
+    ? `<p><b>In Web orders</b> <span class="chip c-${esc(app().st(o).split(' ')[0])}">${esc(app().st(o))}</span></p>` + (Math.abs(o.total - total) < .01 ? '<p class="note">Change the status, paid and printed there.</p>' : o.paid > 0 ? `<p class="note">The order was paid at ${rand(o.total)}, so it keeps that amount.</p>` : `<p class="sq-warn">The order still says ${rand(o.total)}. This quote is now ${rand(total)}.</p>`) +
+      `<div class="acts">${Math.abs(o.total - total) < .01 || o.paid > 0 ? '' : `<button type="button" class="btn main" data-sq-move ${todo.length ? 'disabled' : ''}>Change the order to ${rand(total)}</button>`}<button type="button" class="btn" data-order="${no}">Open the order</button></div>`
+    : `<div class="acts"><button type="button" class="btn main" data-sq-move ${todo.length || !(total > 0) ? 'disabled' : ''}>Move to Web orders</button></div><p class="note">${todo.length ? `First fill in a price for: ${esc(todo.join(', '))}.` : total > 0 ? `It goes there as Waiting for EFT, ${rand(total)}. You can still open this quote to see the sheets.` : 'First fill in the price.'}</p>`;
+}
+async function move(q) {
+  const first = !orderOf(q);
+  try {
+    app().busy(first ? 'Moving…' : 'Saving…');
+    later(q); if (!await flush()) { app().toast('Not saved. Check your connection and try again.'); return; }
+    const o = (await app().api({ action: 'admin_school_order', no: q.no })).order, L = app().D.orders, i = L.findIndex(x => x.no === o.no);
+    if (i < 0) L.unshift(o); else L[i] = o;
+    app().render(); app().toast(first ? 'Moved to Web orders' : 'The order is changed');
+  } catch (e) {} finally { app().busy(''); }   // api() shows what went wrong
+}
 /* Fill in the sums and the message without redrawing the boxes being typed in. */
 function totals(q) {
   const r = sums(q); $('sqTotal').textContent = rand(r.total); showCosts(r);
@@ -209,7 +232,7 @@ function totals(q) {
     $('sqCompare').hidden = r.noPage || r.page == null && r.pages.length > 0;
     $('sqCompare').textContent = `Labels come to ${rand(r.labels)}. By sheet (${sheetNames(r.sheets)}) it would be ${rand(r.bySheet)}` + (Math.abs(d) < 1 ? ', about the same.' : `, so this is ${rand(Math.abs(d))} ${d > 0 ? 'more' : 'less'}.`);
   }
-  const todo = [...(r.noPage ? [r.how === 'bundle' ? 'the bundle' : 'book labels'] : []), ...r.miss.map(t => low(t.name))];
+  const todo = todoOf(r); moveBox(q, r);
   $('sqMiss').textContent = todo.length ? `Still to price: ${todo.join(', ')}` : '';
   $('sqMsg').value = q.edit.msg || message(q, r); link(q);
 }
@@ -232,6 +255,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button,a'); if (!b || !data()) return; const ds = b.dataset, q = sel && Q();
   if (ds.sqQuote) show(ds.sqQuote);
   else if ('sqBack' in ds) show('');
+  else if ('sqMove' in ds) move(q);
   else if (ds.sqFilter) { filter = ds.sqFilter; app().render(); }
   else if (ds.sqSheet) openSheet(+ds.sqSheet);
   else if (ds.sqBy) { q.edit.bundle = ds.sqBy === 'bundle'; if (!q.edit.bundle) q.edit.byItem = ds.sqBy === 'item'; q.edit.msg = ''; later(q); const y = scrollY; app().render(); scrollTo(0, y); document.querySelector(`[data-sq-by="${ds.sqBy}"]`).focus({ preventScroll: true }); }
@@ -254,7 +278,7 @@ document.addEventListener('input', e => {
   if (/^sqs-/.test(t.id)) { setCosts(); return; }
   if (!q || !/^sq/.test(t.id)) return;
   const v = t.value === '' ? null : Math.max(0, +t.value || 0), x = q.edit;
-  if (t.id === 'sqStatus') q.status = t.value;
+  if (t.id === 'sqStatus') { q.status = t.value; moveBox(q, sums(q)); }
   else if (t.id === 'sqMsg') { x.msg = t.value; link(q); }
   else {
     if (t.id === 'sqFee') x.fee = v ?? 0;
@@ -305,6 +329,9 @@ function loadFonts() {
 return {
   view: () => { loadFonts(); return view(); }, after,
   busy: () => !!waiting || sending > 0,                 // app.js waits with a refresh while something is being saved
+  /* For the order in Web orders: is there a quote behind it, open it, and what it is printed on (for the costing). */
+  has: no => !!data() && data().quotes.some(q => q.no === no), open: show,
+  prints: no => { const q = data() && data().quotes.find(x => x.no === no); if (!q) return null; const r = calc(q); return { sheets: r.gang.map(b => b.size.name), pages: r.pages.length, tags: r.tags.length > 0 }; },
   newCount: () => data() ? data().quotes.filter(q => q.status === 'New' && !isTest(q)).length : 0
 };
 })();

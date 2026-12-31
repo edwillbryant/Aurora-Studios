@@ -103,6 +103,7 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - Customers fill in what each child needs; the request goes to the **School quotes** tab (created with the first request), an email to the shop, and the **School** screen of the shop app.
 - **Open or close the page:** shop app > School > switch at the top. No deploy needed. When open, the main page also shows a "Back to school" section at the top (within about 10 minutes). When closed, visitors see a "not open yet" note.
 - **Test link:** `/back-to-school/?test=1` works even when the page is closed. Those requests are numbered `TEST-BS-...`.
+- **Move to Web orders:** a quote with status Accepted (or Printed) gets a "Move to Web orders" button. It adds one row to the **Orders** tab under the quote's own number (Waiting for EFT), so it can never be there twice. The quote stays in *School quotes* for the sheets; status, paid and printed are then changed on the order.
 - **Prices and label sizes:** shop app > School > Prices and sizes. They are kept in the Script Property `SCHOOL_SETTINGS`, not in the Settings tab, because that tab is sent to the website.
 - **Book labels** are printed on A4 photo sticker paper with the inkjet printer (`paper: true` in `core.js`), so they get their own A4 pages and are not on the gang sheets. What Michelle charges for one page is under Prices and sizes (empty = she fills it in on each quote). Quotes from before this change keep their old sums.
 - Timetable pictures: Drive > *Aurora school quotes*.

@@ -1144,6 +1144,7 @@ function admin_(o, me) {
       case 'admin_prices': savePrices_(o); clearItemsCache_(); return adminLoad_(me);
       case 'admin_school_save': return schoolSave_(o);
       case 'admin_school_pic': return schoolPic_(o);
+      case 'admin_school_order': return schoolOrder_(o);
       case 'admin_school_settings': return schoolSaveSettings_(o.settings || {});
       case 'admin_costing': return costingSave_(o);
       case 'admin_book_save': return bookSave_(o.order);
@@ -1526,6 +1527,31 @@ function schoolSave_(o) {
   }
   if (o.total != null && isFinite(o.total)) x.sh.getRange(x.r, SC.total).setValue(Math.round(Number(o.total) * 100) / 100);
   return { ok: true };
+}
+/* An accepted quote becomes a row in the Orders tab (Web orders in the app) with the quote's own number, so it can
+   never be there twice. Pressed again, it only brings the amount up to date, as long as the order isn't paid. { no } */
+function schoolOrder_(o) {
+  const x = schoolRow_(o.no), v = x.sh.getRange(x.r, 1, 1, SCHOOL_HEAD.length).getValues()[0], no = String(v[0]), test = /^TEST-/.test(no);
+  const total = Number(v[SC.total - 1]) || 0, d = JSON.parse(v[SC.data - 1]), ship = Number(d.cfg.delivery) || 0, old = orderRow_(no);
+  if (!(total > 0)) throw new Error('Please fill in the price first.');
+  if (old) {
+    if (old.paid > 0) throw new Error('This order is already paid, so its amount stays the same.');
+    old.sh.getRange(old.r, OC.total, 1, 2).setValues([[total, total]]);
+    old.sh.getRange(old.r, OC.ship).setValue(ship);
+  } else {
+    const status = String(v[SC.status - 1]).replace(/^TEST\s*/, '');
+    if (!/^(Accepted|Printed)$/.test(status)) throw new Error('Only an accepted quote can move to Web orders.');
+    const sh = ss_().getSheetByName('Orders'), nos = sh.getRange(1, OC.no, sh.getMaxRows(), 1).getValues();
+    let r = nos.length;   // the last row with an order number: the Printed tick boxes run on far below it
+    while (r > 1 && nos[r - 1][0] === '') r--;
+    if (r === nos.length) sh.insertRowAfter(r);
+    const c = d.order.c, n = d.order.kids.length;
+    const notes = 'School quote for ' + (n > 1 ? n + ' children: ' : '') + v[7] + '. ' + [[v[8], 'labels'], [v[9], 'tags and timetables']].filter(y => Number(y[0]) > 0).map(y => y.join(' ')).join(', ') + '.' + (c.need ? ' Needed by ' + c.need + '.' : '') + (c.notes ? ' ' + c.notes : '');
+    sh.getRange(r + 1, 1, 1, 15).setValues([[no, new Date(), c.name, "'" + c.phone, c.email || '', c.delivery + (c.address ? ': ' + c.address : ''), 'Back to school', 1, total, total,
+      '', notes, String(v[SC.files - 1] || ''), (test ? 'TEST ' : '') + 'Waiting for EFT', ship]]);
+    if (status === 'Printed') sh.getRange(r + 1, OC_PRINTED).setValue(true);
+  }
+  return { ok: true, order: adminOrders_().find(y => y.no === no) };
 }
 function schoolPic_(o) {
   const x = schoolRow_(o.no), id = (JSON.parse(x.sh.getRange(x.r, SC.data).getValue()).pics || {})[o.kid];
