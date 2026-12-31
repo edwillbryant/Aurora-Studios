@@ -27,13 +27,24 @@ const COLS = [
   ['qty', 'How many', 'int', 96, 'What they want'],
   ['price', 'Price each', 'rand', 116, 'Money'], ['ship', 'Delivery cost', 'rand', 116, 'Money'], ['total', 'Total', 'sum', 116, 'Money'],
   ['code', 'Discount code', 'text', 116, 'Money'], ['disc', 'Discount', 'rand', 112, 'Money'], ['due', 'To pay', 'sum', 116, 'Money'],
-  ['method', 'Payment method', 'pick', 122, 'Money', ['EFT', 'Card', 'Cash', 'Payfast']], ['paid', 'Paid', 'rand', 112, 'Money'], ['paidAt', 'Paid on', 'date', 106, 'Money'],
-  ['ref', 'Payment reference', 'text', 150, 'Money'],
-  ['printed', 'Printed or made', 'tick', 84, 'Making and delivery'], ['where', 'Delivery', 'text', 240, 'Making and delivery'], ['notes', 'Notes', 'text', 260, 'Making and delivery'],
+  ['method', 'Payment method', 'pick', 142, 'Money', ['EFT', 'Card', 'Cash', 'Payfast']], ['paid', 'Paid', 'rand', 112, 'Money'], ['paidAt', 'Paid on', 'date', 106, 'Money'],
+  ['ref', 'Payment reference', 'text', 162, 'Money'],
+  ['printed', 'Printed or made', 'tick', 146, 'Making and delivery'], ['where', 'Delivery', 'text', 240, 'Making and delivery'], ['notes', 'Notes', 'text', 260, 'Making and delivery'],
   ['files', 'Files (link)', 'link', 170, 'Making and delivery']
 ].map(([k, name, kind, w, group, list]) => ({ k, name, kind, w, group, list }));
 const COL = Object.fromEntries(COLS.map(c => [c.k, c]));
 const PLACES = ['Collect in SW5', 'Pretoria collection, Garsfontein (monthly)', 'PUDO locker: ', 'PUDO to the door: ', 'Drop-off in Vanderbijlpark: '];
+/* Column widths: dragged at the edge of a heading, remembered on this device. A double click puts a column back. */
+const WKEY = 'aurora_book_widths'; let widths = {};
+try { widths = JSON.parse(localStorage.getItem(WKEY)) || {}; } catch (e) {}
+const width = c => Math.max(48, Math.min(800, +widths[c.k] || c.w));
+function setWidths() {
+  const g = $('obg'); if (!g) return;
+  g.style.setProperty('--w0', width(COL.no) + 'px'); g.style.setProperty('--w1', width(COL.name) + 'px');
+  g.querySelector('table').style.width = COLS.reduce((a, c) => a + width(c), 0) + 'px';
+  g.querySelectorAll('col').forEach((e, i) => { e.style.width = width(COLS[i]) + 'px'; });
+}
+const keepWidths = () => { try { localStorage.setItem(WKEY, JSON.stringify(widths)); } catch (e) {} };
 const isNum = c => /^(rand|int|sum)$/.test(c.kind);
 
 /* ---------- The orders ---------- */
@@ -162,14 +173,14 @@ function view() {
   <input type="search" id="obq" placeholder="Search name, number, phone, item or note" aria-label="Search the Order Book" value="${esc(search)}">
   <div class="filters ob-f" id="obf">${chips()}</div>
   <div class="ob-bar"><span id="obSum"></span><span class="ob-r"><span id="obSave" class="note" role="status"></span><button type="button" class="btn" id="obUndo" data-ob="undo" ${undo.length ? '' : 'disabled'}>Undo</button></span></div>
-  <div class="ob-grid" id="obg"><table style="width:${COLS.reduce((a, c) => a + c.w, 0)}px"><colgroup>${COLS.map(c => `<col style="width:${c.w}px">`).join('')}</colgroup>
-   <thead>${groupsHead()}<tr>${COLS.map(c => `<th scope="col" class="k-${c.kind}${isNum(c) ? ' num' : ''}" data-h="${c.k}"${sort === c.k ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}><button type="button" data-obsort="${c.k}">${c.name}${sort === c.k ? (down ? ' ↓' : ' ↑') : ''}</button></th>`).join('')}</tr></thead>
+  <div class="ob-grid" id="obg"><table><colgroup>${'<col>'.repeat(COLS.length)}</colgroup>
+   <thead>${groupsHead()}<tr>${COLS.map(c => `<th scope="col" class="k-${c.kind}${isNum(c) ? ' num' : ''}" data-h="${c.k}"${sort === c.k ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}><button type="button" data-obsort="${c.k}">${c.name}${sort === c.k ? (down ? ' ↓' : ' ↑') : ''}</button><i class="grip" data-grip="${c.k}" title="Drag to change the width"></i></th>`).join('')}</tr></thead>
    <tbody id="obb">${body()}</tbody></table></div>
   <div class="acts" id="obMore">${moreBtn()}</div>
-  <p class="note ob-tip">Tap a cell and type. Tap the order number to see one order as a form. On a computer you can also use the arrow keys, Tab and Enter, and paste rows from Excel. Total and To pay work themselves out.</p>`;
+  <p class="note ob-tip">Tap a cell and type. Tap the order number to see one order as a form. On a computer you can also use the arrow keys, Tab and Enter, and paste rows from Excel. Drag the line at the right of a heading to make a column wider or narrower. Total and To pay work themselves out.</p>`;
 }
 const moreBtn = () => shown.length > limit ? `<button type="button" class="btn" data-ob="more">Show more (${shown.length - limit})</button>` : '';
-function after() { const s = $('obSum'); if (!s) return; s.innerHTML = sums(); saveText(); }
+function after() { const s = $('obSum'); if (!s) return; s.innerHTML = sums(); saveText(); setWidths(); }
 /* Draws the rows again, and keeps the place in the sheet. */
 function redraw() { if (!$('obb')) return; $('obb').innerHTML = body(); $('obf').innerHTML = chips(); $('obMore').innerHTML = moreBtn(); after(); }
 function redrawRow(no) {
@@ -337,6 +348,14 @@ function chart() {
 }
 
 /* ---------- Clicks and keys ---------- */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const k = e.target.dataset && e.target.dataset.grip; if (!k) return;
+  e.preventDefault(); e.target.setPointerCapture(e.pointerId); drag = { k, x: e.clientX, w: width(COL[k]), el: e.target }; e.target.classList.add('on');
+});
+document.addEventListener('pointermove', e => { if (drag) { widths[drag.k] = Math.round(Math.max(48, Math.min(800, drag.w + e.clientX - drag.x))); setWidths(); } });
+['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (drag) { drag.el.classList.remove('on'); drag = null; keepWidths(); } }));
+document.addEventListener('dblclick', e => { const k = e.target.dataset && e.target.dataset.grip; if (k) { delete widths[k]; setWidths(); keepWidths(); } });
 const inGrid = e => e.target.closest && e.target.closest('#obb');
 document.addEventListener('click', e => {
   const t = e.target.closest('button,td,a'); if (!t || !app() || !app().D || !app().D.book) return;

@@ -7,19 +7,23 @@ main:has(.ob-grid){max-width:none}
 #obq{margin-bottom:10px}.ob-f{margin-bottom:4px}
 .ob-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px;margin-bottom:8px;font-size:15px}
 .ob-r{display:flex;align-items:center;gap:12px;margin-left:auto}.note.bad{color:var(--wine);font-weight:600}
-.ob-grid{overflow:auto;max-height:max(320px,calc(100vh - 330px));border:1px solid var(--line);border-radius:10px;background:var(--cellbg);scroll-padding:76px 10px 10px 90px;overscroll-behavior-x:contain}
+.ob-grid{overflow:auto;max-height:max(320px,calc(100vh - 330px));border:1px solid var(--line);border-radius:10px;background:var(--cellbg);scroll-padding:76px 10px 10px calc(var(--w0,84px) + 6px);overscroll-behavior-x:contain}
 .ob-grid table{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:15px}
 .ob-grid td,.ob-grid th{height:44px;padding:0 9px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--cellbg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:400;scroll-margin:0}
 .ob-grid .num{text-align:right;font-variant-numeric:tabular-nums lining-nums}.ob-grid .k-tick{text-align:center}
 .ob-grid thead{position:sticky;top:0;z-index:3}
 .ob-grid thead th{background:light-dark(#f0dfbd,#43291a);padding:0;height:40px}
 .ob-grid thead th button{width:100%;height:40px;border:0;background:none;padding:0 9px;text-align:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+.ob-grid thead th{position:relative}.ob-grid thead th.k-open{position:sticky}
+.grip{position:absolute;top:0;right:0;width:12px;height:100%;cursor:col-resize;touch-action:none}
+.grip::after{content:"";position:absolute;right:2px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--soft);opacity:.45}.grip:hover::after,.grip.on::after{background:var(--book);opacity:1}
+@media(pointer:coarse){.grip{width:22px}}
 .ob-grid .grp td{overflow:visible;height:26px;font-size:13px;color:#f6ead2;background:var(--bar);border-color:#f6ead255}
-.ob-grid .grp span{position:sticky;left:96px}
+.ob-grid .grp span{position:sticky;left:calc(var(--w0,84px) + 12px)}
 .ob-grid .k-open{position:sticky;left:0;z-index:2}
 .ob-grid tbody .k-open{padding:0}.ob-grid .k-open button{width:100%;height:43px;border:0;background:none;color:var(--wine);text-decoration:underline;padding:0 9px;text-align:left;font-weight:600}
 .ob-grid tbody .k-open span{padding:0 9px;font-weight:600}
-@media(min-width:821px){.ob-grid [data-k=name],.ob-grid [data-h=name]{position:sticky;left:84px;z-index:2;border-right:2px solid var(--line)}.ob-grid{scroll-padding-left:262px}.ob-grid .grp span{left:94px}}
+@media(min-width:821px){.ob-grid [data-k=name],.ob-grid [data-h=name]{position:sticky;left:var(--w0,84px);z-index:2;border-right:2px solid var(--line)}.ob-grid{scroll-padding-left:calc(var(--w0,84px) + var(--w1,166px) + 12px)}.ob-grid .grp span{left:calc(var(--w0,84px) + 10px)}}
 .ob-grid tbody td:focus,.ob-grid tbody th:focus{outline:2px solid var(--book);outline-offset:-2px}
 .ob-grid .new td,.ob-grid .new th{background:light-dark(#fbeecb,#3a2817)}.hint{color:var(--soft)}
 .ob-grid .off td:not(.k-status){text-decoration:line-through;color:var(--soft)}
