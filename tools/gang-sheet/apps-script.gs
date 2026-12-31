@@ -1647,3 +1647,13 @@ function bookDelete_(o) {
   if (old) sh.deleteRow(old.row);
   return { ok: true };
 }
+// Run in the editor to check the real sheet: adds an order, changes it, reads it back and removes it again.
+function testOrderBook() {
+  const id = 'test' + Date.now(), o = { id: id, no: 'AB-001', name: '=Test', status: 'Paid', date: '2026-12-31', phone: '0820000000', ref: '12/3', qty: 2, price: 10.5, ship: 5, disc: 1, paid: 25, paidAt: '2027-01-02', printed: true, notes: '- a\nb' };
+  try {
+    bookSave_(o); bookSave_(Object.assign(o, { qty: 3 }));
+    const x = bookAdmin_().orders.filter(y => y.id === id), bad = Object.keys(o).filter(k => k !== 'no' && (x[0] || {})[k] !== o[k]);
+    console.log(x.length === 1 && !bad.length ? 'Order Book OK' : 'PROBLEM: ' + x.length + ' rows, wrong: ' + bad.join(', ') + ' ' + JSON.stringify(x));
+  } finally { bookRead_(bookSheet_()).filter(y => y.id === id).forEach(bookDelete_); }
+  console.log('Orders left: ' + bookAdmin_().orders.length);
+}
