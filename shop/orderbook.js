@@ -53,7 +53,7 @@ function orders() {
   const D = app().D;
   if (D !== seen) {   // fresh from the server: put changes that are still on their way back on top
     seen = D;
-    dirty.forEach((o, id) => { const L = D.book.orders, i = L.findIndex(x => x.no === id); if (o) i < 0 ? L.push(o) : L[i] = o; else if (i >= 0) L.splice(i, 1); });
+    dirty.forEach((o, id) => { const L = D.book.orders, i = L.findIndex(x => x.no === id); if (!o.gone) i < 0 ? L.push(o) : L[i] = o; else if (i >= 0) L.splice(i, 1); });
   }
   return D.book.orders;
 }
@@ -63,36 +63,50 @@ const due = o => Math.max(0, cents(total(o) - (o.disc || 0)));
 const val = (o, k) => k === 'total' ? total(o) : k === 'due' ? due(o) : o[k];
 const owed = o => o.status === 'Cancelled' ? 0 : Math.max(0, cents(due(o) - (o.paid || 0)));
 const nextNo = () => 'AB-' + String(orders().reduce((m, o) => Math.max(m, +(String(o.no).match(/\d+$/) || [0])[0]), 0) + 1).padStart(3, '0');
-const blank = () => ({ no: nextNo(), date: ymd(new Date()), status: 'New', via: 'WhatsApp', name: '', phone: '', email: '', type: '', item: '', designs: null, qty: 1, price: null, ship: null, code: '', disc: null, method: '', paid: null, paidAt: '', ref: '', printed: false, where: '', notes: '', files: '' });
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const blank = () => ({ id: newId(), no: nextNo(), date: ymd(new Date()), status: 'New', via: 'WhatsApp', name: '', phone: '', email: '', type: '', item: '', designs: null, qty: 1, price: null, ship: null, code: '', disc: null, method: '', paid: null, paidAt: '', ref: '', printed: false, where: '', notes: '', files: '' });
 
 function saveText() {
   const e = $('obSave'); if (!e) return;
   e.innerHTML = failed ? 'Not saved. <button type="button" class="co-link" data-ob="retry">Try again</button>' : dirty.size || sending ? 'Saving…' : 'All changes saved';
   e.className = 'note' + (failed ? ' bad' : '');
 }
-function queue(no) { dirty.set(no, find(no) || null); clearTimeout(timer); timer = setTimeout(flush, 700); saveText(); }
+function queue(no, id) { dirty.set(no, find(no) || { gone: true, no, id }); clearTimeout(timer); timer = setTimeout(flush, 700); saveText(); }
 async function flush() {
   clearTimeout(timer); if (sending) return;   // one at a time, so an older change never lands on a newer one
   sending = 1; failed = false; saveText();
   try {
     while (dirty.size) {
       const [no, o] = dirty.entries().next().value, sent = JSON.stringify(o);
-      await app().api(o ? { action: 'admin_book_save', order: JSON.parse(sent) } : { action: 'admin_book_delete', no }, true);
+      const j = await app().api(o.gone ? { action: 'admin_book_delete', no, id: o.id } : { action: 'admin_book_save', order: JSON.parse(sent) }, true);
+      if (!o.gone && j.no && j.no !== no) { renumber(no, j.no, o, sent); continue; }
       if (dirty.get(no) === o && JSON.stringify(o) === sent) dirty.delete(no);
     }
   } catch (e) { failed = true; }
   sending = 0; saveText();
+}
+/* Another phone or computer used this number first, so the script gave the order the next free one. */
+function renumber(from, to, o, sent) {
+  const same = JSON.stringify(o) === sent, taken = find(to); dirty.delete(from);
+  if (taken && taken !== o) { const n = nextNo(); taken.no = n; undo.forEach(b => b.forEach(x => { if (x[0] === to) { x[0] = n; if (x[1]) x[1].no = n; } })); dirty.delete(to); dirty.set(n, taken); }
+  o.no = to; undo.forEach(b => b.forEach(x => { if (x[0] === from) { x[0] = to; if (x[1]) x[1].no = to; } }));
+  if (!same) dirty.set(to, o);
+  if (sel && sel.no === from) sel.no = to;
+  if (edit && edit.no === from) edit.no = to;
+  if (form && form.no === from) form.no = to;
+  const r = rowOf(from); if (r) { r.dataset.no = to; const b = r.querySelector('[data-obopen]'); if (b) { b.dataset.obopen = to; b.textContent = to; } }
+  app().toast(`${from} was already used, so this order is now ${to}`);
 }
 /* Every change goes through here, so that Undo can take it back. fn changes the orders with the numbers in nos. */
 function change(nos, fn) {
   const before = nos.map(no => [no, find(no) ? { ...find(no) } : null]);
   fn();
   undo.push(before); if (undo.length > 50) undo.shift();
-  nos.forEach(queue); const b = $('obUndo'); if (b) b.disabled = false;
+  nos.forEach((no, i) => queue(no, (before[i][1] || {}).id)); const b = $('obUndo'); if (b) b.disabled = false;
 }
 function undoLast() {
   const b = undo.pop(); if (!b) return;
-  b.forEach(([no, old]) => { const L = orders(), i = L.findIndex(o => o.no === no); if (old) i < 0 ? L.push(old) : L[i] = old; else if (i >= 0) L.splice(i, 1); queue(no); });
+  b.forEach(([no, old]) => { const L = orders(), i = L.findIndex(o => o.no === no), id = i < 0 ? '' : L[i].id; if (old) i < 0 ? L.push(old) : L[i] = old; else if (i >= 0) L.splice(i, 1); queue(no, id); });
   app().render(); app().toast('Last change undone');
 }
 /* Puts a value in an order, with the things that follow from it. */
@@ -176,7 +190,8 @@ function view() {
   <div class="ob-grid" id="obg"><table><colgroup>${'<col>'.repeat(COLS.length)}</colgroup>
    <thead>${groupsHead()}<tr>${COLS.map(c => `<th scope="col" class="k-${c.kind}${isNum(c) ? ' num' : ''}" data-h="${c.k}"${sort === c.k ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}><button type="button" data-obsort="${c.k}">${c.name}${sort === c.k ? (down ? ' ↓' : ' ↑') : ''}</button><i class="grip" data-grip="${c.k}" title="Drag to change the width"></i></th>`).join('')}</tr></thead>
    <tbody id="obb">${body()}</tbody></table></div>
-  <div class="acts" id="obMore">${moreBtn()}</div>
+  <div class="acts" id="obMore">${moreBtn()}</div>${app().D.book.url ? `
+  <div class="acts"><a class="btn" href="${esc(app().D.book.url)}" target="_blank" rel="noopener">Open in Google Sheets</a></div>` : ''}
   <p class="note ob-tip">Tap a cell and type. Tap the order number to see one order as a form. On a computer you can also use the arrow keys, Tab and Enter, and paste rows from Excel. Drag the line at the right of a heading to make a column wider or narrower. Total and To pay work themselves out.</p>`;
 }
 const moreBtn = () => shown.length > limit ? `<button type="button" class="btn" data-ob="more">Show more (${shown.length - limit})</button>` : '';

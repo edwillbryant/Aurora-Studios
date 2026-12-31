@@ -1146,6 +1146,8 @@ function admin_(o, me) {
       case 'admin_school_pic': return schoolPic_(o);
       case 'admin_school_settings': return schoolSaveSettings_(o.settings || {});
       case 'admin_costing': return costingSave_(o);
+      case 'admin_book_save': return bookSave_(o.order);
+      case 'admin_book_delete': return bookDelete_(o);
       case 'admin_groups': { const r = saveGroups_(o); clearItemsCache_(); return r; }
       case 'admin_notice': saveSetting_('notice_on', o.on ? 'yes' : 'no', 'Show the notice board on the main page (yes/no). Changed from the shop app.');
         saveSetting_('notice_title', String(o.title || '').slice(0, 120), 'Notice board heading. Empty = the festive closure notice built into the website.');
@@ -1165,7 +1167,7 @@ function adminLoad_(me) {
       const m = t.match(/^(.*?)\s*=\s*R?\s*(\d+(?:[.,]\d+)?)\s*$/);
       return m ? { name: m[1].trim(), price: Math.round(parseFloat(m[2].replace(',', '.'))) } : { name: t, price: 0 };
     }),
-    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), school: schoolAdmin_(), costing: costing_(), sheetUrl: ss.getUrl(), now: Date.now() };
+    notice: noticeOf_(cfg.settings), groups: groupsOf_(cfg.settings), school: schoolAdmin_(), costing: costing_(), book: bookAdmin_(), sheetUrl: ss.getUrl(), now: Date.now() };
 }
 
 function adminOrders_() {
@@ -1560,4 +1562,88 @@ function costingSave_(o) {
   }
   props_().setProperty('COSTING', JSON.stringify(c));
   return { ok: true, costing: c };
+}
+
+/* ======================================================================
+ * AURORA ORDER BOOK (shop app > Order Book)
+ * Orders Michelle types in herself (WhatsApp, email). They live in their OWN spreadsheet,
+ * "Aurora Order Book", not in the website's sheet. Its ID is in the Script Property BOOK_SHEET_ID.
+ * To set up: run setupOrderBook once. Without the property the app does not show the Order Book.
+ * Each row has a hidden ID, so two phones that add an order at the same time never overwrite each other.
+ * ====================================================================== */
+const BOOK_COLS = [['no', 'Order', 't'], ['name', 'Name', 't'], ['status', 'Status', 't'], ['date', 'Date', 'd'], ['via', 'Came in by', 't'], ['phone', 'WhatsApp', 't'], ['email', 'Email', 't'],
+  ['type', 'Type', 't'], ['item', 'What they ordered', 't'], ['designs', 'Designs', 'n'], ['qty', 'How many', 'n'], ['price', 'Price each (R)', 'n'], ['ship', 'Delivery cost (R)', 'n'], ['total', 'Total (R)', 'n'],
+  ['code', 'Discount code', 't'], ['disc', 'Discount (R)', 'n'], ['due', 'To pay (R)', 'n'], ['method', 'Payment method', 't'], ['paid', 'Paid (R)', 'n'], ['paidAt', 'Paid on', 'd'], ['ref', 'Payment reference', 't'],
+  ['printed', 'Printed or made', 'y'], ['where', 'Delivery', 't'], ['notes', 'Notes', 't'], ['files', 'Files', 't'], ['auto', 'Paid filled in by the app (do not edit)', 'y'], ['id', 'ID (do not edit)', 't']];
+const BOOK_STATUS = ['New', 'Waiting for EFT', 'Paid', 'Ready', 'Collected', 'Sent', 'Cancelled'];
+function bookCol_(k) { return BOOK_COLS.findIndex(c => c[0] === k) + 1; }
+
+function setupOrderBook() {
+  if (prop_('BOOK_SHEET_ID')) { console.log('Already set up: ' + bookSheet_().getParent().getUrl()); return; }
+  const ss = SpreadsheetApp.create('Aurora Order Book'), sh = ss.getSheets()[0], rows = sh.getMaxRows() - 1;
+  ss.setSpreadsheetTimeZone(Session.getScriptTimeZone());
+  sh.setName('Orders');
+  if (sh.getMaxColumns() < BOOK_COLS.length) sh.insertColumnsAfter(sh.getMaxColumns(), BOOK_COLS.length - sh.getMaxColumns());
+  sh.getRange(1, 1, 1, BOOK_COLS.length).setValues([BOOK_COLS.map(c => c[1])]).setFontWeight('bold').setBackground('#5e1520').setFontColor('#f6ead2');
+  sh.setFrozenRows(1); sh.setFrozenColumns(2);
+  BOOK_COLS.forEach((c, i) => { if (c[2] === 'd') sh.getRange(2, i + 1, rows, 1).setNumberFormat('dd/mm/yyyy'); });
+  const status = sh.getRange(2, bookCol_('status'), rows, 1);
+  status.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(BOOK_STATUS, true).setAllowInvalid(false).build());
+  sh.setConditionalFormatRules(['#fff2cc', '#fce5cd', '#d9ead3', '#d9d2e9', '#b6d7a8', '#b6d7a8', '#f4cccc'].map((bg, i) =>
+    SpreadsheetApp.newConditionalFormatRule().setRanges([status]).whenTextEqualTo(BOOK_STATUS[i]).setBackground(bg).build()));
+  sh.hideColumns(bookCol_('auto'), 2);
+  props_().setProperty('BOOK_SHEET_ID', ss.getId());
+  console.log('Order Book made: ' + ss.getUrl());
+}
+function bookSheet_() {
+  const id = prop_('BOOK_SHEET_ID');
+  if (!id) throw new Error('The Order Book is not set up yet.');
+  return SpreadsheetApp.openById(id).getSheetByName('Orders');
+}
+function bookRead_(sh) {
+  const last = sh.getLastRow(), tz = Session.getScriptTimeZone();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, BOOK_COLS.length).getValues().map((v, i) => {
+    const o = { row: i + 2 };
+    BOOK_COLS.forEach(([k, , kind], j) => {
+      const x = v[j];
+      o[k] = kind === 'n' ? (x === '' || isNaN(x) ? null : Number(x)) : kind === 'y' ? x === true || /^yes$/i.test(x) : x instanceof Date ? Utilities.formatDate(x, tz, 'yyyy-MM-dd') : kind === 'd' ? (/^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '') : String(x).replace(/^'/, '');
+    });
+    if (BOOK_STATUS.indexOf(o.status) < 0) o.status = 'New';
+    return o;
+  }).filter(o => o.no);
+}
+// For admin_load. A problem with this sheet must never stop the rest of the app.
+function bookAdmin_() {
+  if (!prop_('BOOK_SHEET_ID')) return null;
+  try {
+    const sh = bookSheet_();
+    return { url: sh.getParent().getUrl(), orders: bookRead_(sh).map(o => { ['row', 'total', 'due'].forEach(k => delete o[k]); return o; }) };
+  } catch (e) { console.error('Order Book: ' + e.message); return null; }
+}
+function bookFind_(all, o) { return all.find(x => x.id === String(o.id || '') && (x.id || x.no === String(o.no))); }
+// { order } -> { no }: the order's number, which is a new one if another device already used it.
+function bookSave_(p) {
+  const o = p || {}, sh = bookSheet_(), all = bookRead_(sh), old = bookFind_(all, o);
+  let no = old ? old.no : String(o.no || '');
+  if (!old && (!/^AB-\d{3,7}$/.test(no) || all.some(x => x.no === no)))
+    no = 'AB-' + String(all.reduce((m, x) => Math.max(m, Number((x.no.match(/\d+$/) || [0])[0])), 0) + 1).padStart(3, '0');
+  const num = k => o[k] == null || o[k] === '' || !isFinite(o[k]) ? '' : Math.max(0, Math.min(1e7, Math.round(Number(o[k]) * 100) / 100));
+  const total = Math.round(((num('price') || 0) * (num('qty') || 0) + (num('ship') || 0)) * 100) / 100;
+  const own = { no: no, status: BOOK_STATUS.indexOf(o.status) < 0 ? 'New' : o.status, total: total, due: Math.max(0, Math.round((total - (num('disc') || 0)) * 100) / 100) };
+  const row = BOOK_COLS.map(([k, , kind]) => {
+    if (k in own) return own[k];
+    if (kind === 'n') return num(k);
+    if (kind === 'y') return o[k] === true ? 'yes' : '';
+    if (kind === 'd') { const m = String(o[k] || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], m[2] - 1, +m[3]) : ''; }
+    const t = String(o[k] == null ? '' : o[k]).slice(0, 1000);
+    return t ? "'" + t : '';   // the ' keeps it as text: a phone number keeps its 0, and nothing becomes a formula
+  });
+  if (old) sh.getRange(old.row, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  return { ok: true, no: no };
+}
+function bookDelete_(o) {
+  const sh = bookSheet_(), old = bookFind_(bookRead_(sh), o);
+  if (old) sh.deleteRow(old.row);
+  return { ok: true };
 }

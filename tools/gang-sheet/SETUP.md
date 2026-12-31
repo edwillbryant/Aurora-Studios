@@ -116,3 +116,9 @@ The app is at **aurorastudiosvaal.co.za/shop/** (not listed on Google). Michelle
 - **Labels on A4 paper:** `paper_p`, `paper_s` (sticker paper: price of a pack, sheets in it), `iron_p`, `iron_s` (the same for iron-on paper), `dtf_p`, `dtf_s` (A4 DTF sheets bought printed) and `jet_p`, `jet_s`, `jet_u` (price of the ink set, ml in it, ml used on a page).
 - **Printer wear:** `life` (years the printer lasts, 5 when empty) and `mpm` (metres of film printed a month, 20 when empty). School quotes use them for "Costs you" under each label price. The metres are a guess until Michelle types her real ones.
 - Code: `shop/costing.js`, `shop/costing.css`, last block of `apps-script.gs`.
+
+## Aurora Order Book (shop app)
+
+Run `setupOrderBook` once in the script editor. It makes a separate Google Sheet, "Aurora Order Book", and
+remembers it in the Script Property `BOOK_SHEET_ID`. Then deploy a new version. Without that property the
+app hides the Order Book and the Dashboard.
