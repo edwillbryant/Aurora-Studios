@@ -20,13 +20,13 @@ const DONE = /^(Collected|Sent|Cancelled)$/;
 const TYPES = ['Sublimation', 'Laser', 'Vinyl', '3D printing', 'UV DTF', 'Back to school', 'Other'];
 /* key, heading, kind, width in px, group, choices */
 const COLS = [
-  ['no', 'Order', 'open', 84, 'Order'], ['name', 'Name', 'text', 166, 'Order'], ['status', 'Status', 'status', 160, 'Order', STATUS],
+  ['no', 'Order', 'open', 122, 'Order'], ['name', 'Name', 'text', 166, 'Order'], ['status', 'Status', 'status', 160, 'Order', STATUS],
   ['date', 'Date', 'date', 106, 'Order'], ['via', 'Came in by', 'pick', 110, 'Order', ['WhatsApp', 'Email', 'Phone', 'In person', 'Facebook', 'Instagram']],
   ['phone', 'WhatsApp', 'tel', 124, 'Customer'], ['email', 'Email', 'text', 200, 'Customer'],
   ['type', 'Type', 'pick', 136, 'What they want', TYPES], ['item', 'What they ordered', 'text', 250, 'What they want'], ['designs', 'Designs', 'int', 78, 'What they want'],
   ['qty', 'How many', 'int', 96, 'What they want'],
   ['price', 'Price each', 'rand', 116, 'Money'], ['ship', 'Delivery cost', 'rand', 116, 'Money'], ['total', 'Total', 'sum', 116, 'Money'],
-  ['code', 'Discount code', 'text', 116, 'Money'], ['disc', 'Discount', 'rand', 112, 'Money'], ['due', 'To pay', 'sum', 116, 'Money'],
+  ['code', 'Discount code', 'text', 116, 'Money'], ['disc', 'Discount', 'rand', 112, 'Money'], ['due', 'To pay', 'sum', 116, 'Money'], ['odue', 'Whole order to pay', 'sum', 164, 'Money'],
   ['method', 'Payment method', 'pick', 142, 'Money', ['EFT', 'Card', 'Cash', 'Payfast']], ['paid', 'Paid', 'rand', 112, 'Money'], ['paidAt', 'Paid on', 'date', 106, 'Money'],
   ['ref', 'Payment reference', 'text', 162, 'Money'],
   ['printed', 'Printed or made', 'tick', 146, 'Making and delivery'], ['where', 'Delivery', 'text', 240, 'Making and delivery'], ['notes', 'Notes', 'text', 260, 'Making and delivery'],
@@ -37,7 +37,7 @@ const PLACES = ['Collect in SW5', 'Pretoria collection, Garsfontein (monthly)', 
 /* Column widths: dragged at the edge of a heading, remembered on this device. A double click puts a column back. */
 const WKEY = 'aurora_book_widths'; let widths = {};
 try { widths = JSON.parse(localStorage.getItem(WKEY)) || {}; } catch (e) {}
-const width = c => Math.max(48, Math.min(800, +widths[c.k] || c.w));
+const width = c => Math.max(c.k === 'no' ? 110 : 48, Math.min(800, +widths[c.k] || c.w));
 function setWidths() {
   const g = $('obg'); if (!g) return;
   g.style.setProperty('--w0', width(COL.no) + 'px'); g.style.setProperty('--w1', width(COL.name) + 'px');
@@ -47,84 +47,121 @@ function setWidths() {
 const keepWidths = () => { try { localStorage.setItem(WKEY, JSON.stringify(widths)); } catch (e) {} };
 const isNum = c => /^(rand|int|sum)$/.test(c.kind);
 
-/* ---------- The orders ---------- */
-let seen = null, dirty = new Map(), sending = 0, failed = false, timer = 0, undo = [];
+/* ---------- The orders ----------
+   Every item is a line of its own with a hidden id. Lines with the same order number (no) are one order:
+   what is about the customer, the delivery and the payment (SHARED) is the same on all of them. */
+const SHARED = ['name', 'phone', 'email', 'via', 'date', 'where', 'method', 'ref', 'paidAt', 'status'];
+let seen = null, dirty = new Map(), unsaved = new Set(), sending = 0, failed = false, timer = 0, undo = [], stale = false;
 function orders() {
   const D = app().D;
   if (D !== seen) {   // fresh from the server: put changes that are still on their way back on top
-    seen = D;
-    dirty.forEach((o, id) => { const L = D.book.orders, i = L.findIndex(x => x.no === id); if (!o.gone) i < 0 ? L.push(o) : L[i] = o; else if (i >= 0) L.splice(i, 1); });
+    const known = new Set(seen && seen.book ? seen.book.orders.map(o => o.id) : []), L = D.book.orders, moved = {}; seen = D;
+    dirty.forEach((o, id) => {
+      const i = L.findIndex(x => x.id === id);
+      if (o.gone) { if (i >= 0) L.splice(i, 1); return; }
+      const same = L.filter(x => x.no === o.no);   // a new order here, but another device used the number: these are two customers
+      if (moved[o.no]) o.no = moved[o.no]; else if (unsaved.has(id) && same.length && !same.some(x => known.has(x.id) || dirty.has(x.id))) { const n = nextNo(); moved[o.no] = n; o.no = n; }
+      if (i < 0) L.push(o); else L[i] = o;
+    });
   }
   return D.book.orders;
 }
-const find = no => orders().find(o => o.no === no);
+const find = id => orders().find(o => o.id === id);
+const linesOf = no => orders().filter(o => o.no === no);
 const total = o => cents((o.price || 0) * (o.qty || 0) + (o.ship || 0));
 const due = o => Math.max(0, cents(total(o) - (o.disc || 0)));
-const val = (o, k) => k === 'total' ? total(o) : k === 'due' ? due(o) : o[k];
-const owed = o => o.status === 'Cancelled' ? 0 : Math.max(0, cents(due(o) - (o.paid || 0)));
+const sumOf = (L, f) => cents(L.reduce((a, o) => a + (f(o) || 0), 0));
+const val = (o, k) => k === 'total' ? total(o) : k === 'due' ? due(o) : k === 'odue' ? sumOf(linesOf(o.no), due) : o[k];
 const nextNo = () => 'AB-' + String(orders().reduce((m, o) => Math.max(m, +(String(o.no).match(/\d+$/) || [0])[0]), 0) + 1).padStart(3, '0');
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const blank = () => ({ id: newId(), no: nextNo(), date: ymd(new Date()), status: 'New', via: 'WhatsApp', name: '', phone: '', email: '', type: '', item: '', designs: null, qty: 1, price: null, ship: null, code: '', disc: null, method: '', paid: null, paidAt: '', ref: '', printed: false, where: '', notes: '', files: '' });
+/* One more item for the order that o is in. */
+const another = o => { const n = blank(); n.no = o.no; SHARED.forEach(k => { n[k] = o[k]; }); return n; };
+/* All lines, order by order. */
+function byOrder(L) { const m = new Map(); L.forEach(o => m.has(o.no) ? m.get(o.no).push(o) : m.set(o.no, [o])); return [...m.values()]; }
 
 function saveText() {
   const e = $('obSave'); if (!e) return;
   e.innerHTML = failed ? 'Not saved. <button type="button" class="co-link" data-ob="retry">Try again</button>' : dirty.size || sending ? 'Saving…' : 'All changes saved';
   e.className = 'note' + (failed ? ' bad' : '');
 }
-function queue(no, id) { dirty.set(no, find(no) || { gone: true, no, id }); clearTimeout(timer); timer = setTimeout(flush, 700); saveText(); }
+function queue(id, no) { dirty.set(id, find(id) || { gone: true, id, no }); clearTimeout(timer); timer = setTimeout(flush, 700); saveText(); }
 async function flush() {
   clearTimeout(timer); if (sending) return;   // one at a time, so an older change never lands on a newer one
   sending = 1; failed = false; saveText();
   try {
     while (dirty.size) {
-      const [no, o] = dirty.entries().next().value, sent = JSON.stringify(o);
-      const j = await app().api(o.gone ? { action: 'admin_book_delete', no, id: o.id } : { action: 'admin_book_save', order: JSON.parse(sent) }, true);
-      if (!o.gone && j.no && j.no !== no) { renumber(no, j.no, o, sent); continue; }
-      if (dirty.get(no) === o && JSON.stringify(o) === sent) dirty.delete(no);
+      const [id, o] = dirty.entries().next().value, sent = JSON.stringify(o);
+      // `with`: a saved line of the same order, so the script knows that this number is shared on purpose
+      const mate = o.gone ? null : linesOf(o.no).find(x => x.id !== id && !unsaved.has(x.id));
+      const j = await app().api(o.gone ? { action: 'admin_book_delete', no: o.no, id } : { action: 'admin_book_save', order: { ...JSON.parse(sent), with: mate ? mate.id : '' } }, true);
+      if (o.gone) unsaved.add(id); else unsaved.delete(id);
+      if (dirty.get(id) === o && JSON.stringify(o) === sent) dirty.delete(id);
+      const was = JSON.parse(sent).no; if (!o.gone && j.no && j.no !== was && o.no === was) renumber(was, j.no, id);
     }
   } catch (e) { failed = true; }
   sending = 0; saveText();
 }
 /* Another phone or computer used this number first, so the script gave the order the next free one. */
-function renumber(from, to, o, sent) {
-  const same = JSON.stringify(o) === sent, taken = find(to); dirty.delete(from);
-  if (taken && taken !== o) { const n = nextNo(); taken.no = n; undo.forEach(b => b.forEach(x => { if (x[0] === to) { x[0] = n; if (x[1]) x[1].no = n; } })); dirty.delete(to); dirty.set(n, taken); }
-  o.no = to; undo.forEach(b => b.forEach(x => { if (x[0] === from) { x[0] = to; if (x[1]) x[1].no = to; } }));
-  if (!same) dirty.set(to, o);
-  if (sel && sel.no === from) sel.no = to;
-  if (edit && edit.no === from) edit.no = to;
+function renumber(from, to, id) {
+  const mine = linesOf(from).filter(o => o.id === id || unsaved.has(o.id)), other = linesOf(to).filter(o => unsaved.has(o.id));
+  const give = (L, no) => { const ids = L.map(o => o.id); L.forEach(o => { o.no = no; }); undo.forEach(b => b.forEach(x => { if (x[1] && ids.includes(x[0])) x[1].no = no; })); };
+  if (other.length) give(other, 'AB-' + String(Math.max(+nextNo().slice(3), +to.slice(3) + 1)).padStart(3, '0'));   // a newer order here had that number: it moves up
+  give(mine, to);
   if (form && form.no === from) form.no = to;
-  const r = rowOf(from); if (r) { r.dataset.no = to; const b = r.querySelector('[data-obopen]'); if (b) { b.dataset.obopen = to; b.textContent = to; } }
+  if (edit) stale = true; else redraw();
   app().toast(`${from} was already used, so this order is now ${to}`);
 }
-/* Every change goes through here, so that Undo can take it back. fn changes the orders with the numbers in nos. */
-function change(nos, fn) {
-  const before = nos.map(no => [no, find(no) ? { ...find(no) } : null]);
+/* Every change goes through here, so that Undo can take it back. fn changes the lines with these ids. */
+function change(ids, fn) {
+  ids = [...new Set(ids)];
+  const before = ids.map(id => [id, find(id) ? { ...find(id) } : null]);
+  before.forEach(([id, o]) => { if (!o) unsaved.add(id); });
   fn();
   undo.push(before); if (undo.length > 50) undo.shift();
-  nos.forEach((no, i) => queue(no, (before[i][1] || {}).id)); const b = $('obUndo'); if (b) b.disabled = false;
+  before.forEach(([id, o]) => queue(id, o && o.no)); const b = $('obUndo'); if (b) b.disabled = false;
 }
 function undoLast() {
   const b = undo.pop(); if (!b) return;
-  b.forEach(([no, old]) => { const L = orders(), i = L.findIndex(o => o.no === no), id = i < 0 ? '' : L[i].id; if (old) i < 0 ? L.push(old) : L[i] = old; else if (i >= 0) L.splice(i, 1); queue(no, id); });
+  b.forEach(([id, old]) => { const L = orders(), i = L.findIndex(o => o.id === id), no = i < 0 ? '' : L[i].no; if (old) i < 0 ? L.push(old) : L[i] = old; else if (i >= 0) L.splice(i, 1); queue(id, no); });
   app().render(); app().toast('Last change undone');
 }
-/* Puts a value in an order, with the things that follow from it. */
+const fullPaid = o => { if (!o.paid) { o.paid = due(o) || null; o.auto = true; } };   // auto: Paid follows the price if that is typed later
+/* Puts a value in one line, with the things that follow from it. */
 function put(o, k, v) {
   o[k] = v;
   if (k === 'status') {
-    if (v === 'Paid') {   // as in the website's sheet: paid in full, today
-      if (!o.paid) { o.paid = due(o) || null; o.auto = true; }   // auto: Paid follows the price if that is typed later
-      if (!o.paidAt) o.paidAt = ymd(new Date());
-    } else if (/^(New|Waiting for EFT)$/.test(v) && o.auto) { o.paid = null; o.paidAt = ''; o.auto = false; }
-  } else if (k === 'paid') {
-    o.auto = false; if (v && !o.paidAt) o.paidAt = ymd(new Date());
-    if (v && v >= due(o) && /^(New|Waiting for EFT)$/.test(o.status)) o.status = 'Paid';
+    if (v === 'Paid') { fullPaid(o); if (!o.paidAt) o.paidAt = ymd(new Date()); }   // as in the website's sheet: paid in full, today
+    else if (/^(New|Waiting for EFT)$/.test(v) && o.auto) { o.paid = null; o.paidAt = ''; o.auto = false; }
   } else if (/^(price|qty|ship|disc)$/.test(k) && o.auto) o.paid = due(o) || null;
   else if (k === 'name' && v) {   // somebody who ordered before
-    const p = orders().filter(x => x !== o && x.name.trim().toLowerCase() === v.trim().toLowerCase()).pop();
+    const p = orders().filter(x => x.no !== o.no && x.name.trim().toLowerCase() === v.trim().toLowerCase()).pop();
     if (p) ['phone', 'email'].forEach(f => { if (!o[f]) o[f] = p[f]; });
   }
+}
+/* An amount for the whole order, shared over its lines: each gets at most cap(line), the rest goes to the first. */
+function spread(L, k, v, cap) {
+  let rest = v || 0;
+  L.forEach(o => { const x = Math.min(rest, cap(o)); o[k] = x || null; rest = cents(rest - x); });
+  if (rest) L[0][k] = cents((L[0][k] || 0) + rest);
+}
+function payOrder(L, v) {
+  spread(L, 'paid', v, due); L.forEach(o => { o.auto = false; });
+  settled(L);
+}
+/* After an amount paid was typed: today's date, and Paid once the whole order is covered. */
+function settled(L) {
+  const p = sumOf(L, o => o.paid), at = L.map(o => o.paidAt).find(Boolean) || (p ? ymd(new Date()) : '');
+  L.forEach(o => { o.paidAt = at; if (p && p >= sumOf(L, due) && /^(New|Waiting for EFT)$/.test(o.status)) o.status = 'Paid'; });
+}
+/* The same, for what is typed in the sheet: it also goes to the other lines of the order where it belongs. */
+function putAll(o, k, v) {
+  const L = linesOf(o.no);
+  if (k === 'paid') {
+    if (L.length > 1 && v > due(o)) { payOrder(L, v); app().toast(`${rand(v)} shared over the ${L.length} items of ${o.no}`); }
+    else { o.paid = v; o.auto = false; settled(L); }
+  } else if (SHARED.includes(k)) L.forEach(x => put(x, k, v));
+  else { put(o, k, v); if (k === 'disc' && v > total(o)) app().toast(L.length > 1 ? 'This discount is more than the item. Tap the order number to give a discount on the whole order.' : 'This discount is more than the order'); }
 }
 /* Typed or pasted text to a value. undefined = not usable. */
 function parse(c, t) {
@@ -157,31 +194,35 @@ const F = {
 const NEW = '+';   // the empty line at the top
 const chipClass = s => 'c-' + (s || 'New').split(' ')[0];
 function cell(o, c) {
-  const id = o ? o.no : NEW, v = o ? val(o, c.k) : '', at = `data-k="${c.k}" tabindex="-1" class="k-${c.kind}${isNum(c) ? ' num' : ''}"`;
-  if (c.kind === 'open') return `<th scope="row" ${at}>${o ? `<button type="button" data-obopen="${esc(id)}" aria-label="Open order ${esc(id)}">${esc(id)}</button>` : '<span>New</span>'}</th>`;
+  const L = o ? linesOf(o.no) : [], n = L.indexOf(o), id = o ? o.no : NEW, v = o ? val(o, c.k) : '', at = `data-k="${c.k}" tabindex="-1" class="k-${c.kind}${isNum(c) ? ' num' : ''}"`;
+  if (c.kind === 'open') return `<th scope="row" ${at}>${!o ? '<span>New</span>' : n ? `<button type="button" class="sub" data-obopen="${esc(id)}" aria-label="Open order ${esc(id)}, item ${n + 1}">↳ item ${n + 1}</button>` : `<button type="button" data-obopen="${esc(id)}" aria-label="Open order ${esc(id)}">${esc(id)}</button><button type="button" class="add" data-obadd="${esc(o.id)}" title="Add an item to this order" aria-label="Add an item to ${esc(id)}">+</button>`}</th>`;
+  if (o && n && c.k === 'odue') return `<td ${at}></td>`;   // once per order
   if (!o) return `<td ${at}>${c.k === 'name' ? '<span class="hint">Type here…</span>' : ''}</td>`;
   if (c.kind === 'status') return `<td ${at}><select data-obst class="${chipClass(v)}" aria-label="Status of ${esc(id)}">${STATUS.map(s => `<option ${s === v ? 'selected' : ''}>${s}</option>`).join('')}</select></td>`;
   if (c.kind === 'tick') return `<td ${at}><input type="checkbox" data-obtick ${v ? 'checked' : ''} aria-label="${esc(c.name)}, ${esc(id)}"></td>`;
   if (c.kind === 'link' && /^https?:\/\//.test(v)) return `<td ${at}><a href="${esc(v)}" target="_blank" rel="noopener">Open files</a></td>`;
   return `<td ${at} title="${esc(c.kind === 'text' ? v : '')}">${c.kind === 'date' ? showDate(v) : c.kind === 'rand' || c.kind === 'sum' ? (v == null ? '' : rand(v)) : esc(v)}</td>`;
 }
-const line = o => `<tr data-no="${esc(o ? o.no : NEW)}"${o ? (o.status === 'Cancelled' ? ' class="off"' : '') : ' class="new"'}>${COLS.map(c => cell(o, c)).join('')}</tr>`;
+const line = o => `<tr data-id="${esc(o ? o.id : NEW)}" data-no="${esc(o ? o.no : NEW)}" class="${o ? (o.status === 'Cancelled' ? 'off ' : '') + (linesOf(o.no).length > 1 ? 'multi' : '') : 'new'}">${COLS.map(c => cell(o, c)).join('')}</tr>`;
 function list() {
   const s = search.trim().toLowerCase(), c = COL[sort];
   const key = o => { const v = val(o, sort); return isNum(c) ? v || 0 : sort === 'status' ? STATUS.indexOf(v) : sort === 'no' ? +(String(v).match(/\d+$/) || [0])[0] : c.kind === 'tick' ? +!!v : String(v || '').toLowerCase(); };
-  return orders().filter(F[filter][1]).filter(o => !s || [o.no, o.name, o.phone, o.email, o.item, o.notes, o.where, o.ref].join(' ').toLowerCase().includes(s))
-    .sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1); });
+  const hit = o => [o.no, o.name, o.phone, o.email, o.item, o.notes, o.where, o.ref].join(' ').toLowerCase().includes(s);
+  return byOrder(orders()).filter(L => !s || L.some(hit)).map(L => L.filter(F[filter][1])).filter(L => L.length)   // the items of an order always stay together
+    .sort((a, b) => { const x = key(a[0]), y = key(b[0]); return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1); }).flat();
 }
 function body() { shown = list(); return (filter === 'All' && !search ? line(null) : '') + (shown.slice(0, limit).map(line).join('') || `<tr class="none"><td colspan="${COLS.length}">No orders here.</td></tr>`); }
+const countOrders = L => new Set(L.map(o => o.no)).size;
+const owedBy = L => L[0].status === 'Cancelled' ? 0 : Math.max(0, cents(sumOf(L, due) - sumOf(L, o => o.paid)));
 function sums() {
-  const t = f => shown.reduce((a, o) => a + f(o), 0);
-  return `<b>${shown.length}</b> order${shown.length === 1 ? '' : 's'} · to pay <b>${rand(t(o => o.status === 'Cancelled' ? 0 : due(o)))}</b> · paid <b>${rand(t(o => o.paid || 0))}</b> · still owed <b>${rand(t(owed))}</b>`;
+  const n = countOrders(shown), G = byOrder(shown);
+  return `<b>${n}</b> order${n === 1 ? '' : 's'}${shown.length > n ? `, ${shown.length} items` : ''} · to pay <b>${rand(sumOf(shown, o => o.status === 'Cancelled' ? 0 : due(o)))}</b> · paid <b>${rand(sumOf(shown, o => o.paid))}</b> · still owed <b>${rand(sumOf(G, owedBy))}</b>`;
 }
 function groupsHead() {
   const g = []; COLS.slice(1).forEach(c => { const l = g[g.length - 1]; l && l.n === c.group ? l.s++ : g.push({ n: c.group, s: 1 }); });
   return `<tr class="grp"><td class="k-open"></td>${g.map((x, i) => `<td colspan="${x.s}" class="g${i}"><span>${x.n}</span></td>`).join('')}</tr>`;
 }
-const chips = () => Object.keys(F).map(k => `<button type="button" data-obf="${k}" class="${filter === k ? 'on' : ''}">${F[k][0]} (${orders().filter(F[k][1]).length})</button>`).join('');
+const chips = () => Object.keys(F).map(k => `<button type="button" data-obf="${k}" class="${filter === k ? 'on' : ''}">${F[k][0]} (${countOrders(orders().filter(F[k][1]))})</button>`).join('');
 function view() {
   return `<div class="top"><div><h1>Aurora Order Book</h1><p>Orders you get on WhatsApp and email. Website orders are not in here.</p></div><div class="acts"><button type="button" class="btn" data-tab="dash">Dashboard</button><button type="button" class="btn main" data-ob="new">+ New order</button></div></div>
   <input type="search" id="obq" placeholder="Search name, number, phone, item or note" aria-label="Search the Order Book" value="${esc(search)}">
@@ -192,40 +233,47 @@ function view() {
    <tbody id="obb">${body()}</tbody></table></div>
   <div class="acts" id="obMore">${moreBtn()}</div>${app().D.book.url ? `
   <div class="acts"><a class="btn" href="${esc(app().D.book.url)}" target="_blank" rel="noopener">Open in Google Sheets</a></div>` : ''}
-  <p class="note ob-tip">Tap a cell and type. Tap the order number to see one order as a form. On a computer you can also use the arrow keys, Tab and Enter, and paste rows from Excel. Drag the line at the right of a heading to make a column wider or narrower. Total and To pay work themselves out.</p>`;
+  <p class="note ob-tip">Tap a cell and type. Tap the order number to see one order as a form. The + next to it adds another item to the same order. On a computer you can also use the arrow keys, Tab and Enter, and paste rows from Excel. Drag the line at the right of a heading to make a column wider or narrower. Total and To pay work themselves out.</p>`;
 }
 const moreBtn = () => shown.length > limit ? `<button type="button" class="btn" data-ob="more">Show more (${shown.length - limit})</button>` : '';
 function after() { const s = $('obSum'); if (!s) return; s.innerHTML = sums(); saveText(); setWidths(); }
 /* Draws the rows again, and keeps the place in the sheet. */
 function redraw() { if (!$('obb')) return; $('obb').innerHTML = body(); $('obf').innerHTML = chips(); $('obMore').innerHTML = moreBtn(); after(); }
-function redrawRow(no) {
-  const tr = rowOf(no), o = find(no);
-  if (tr && o) { const t = document.createElement('tbody'); t.innerHTML = line(o); tr.replaceWith(t.firstElementChild); }
+/* Draws the lines of one order again. */
+function redrawOrder(no) {
+  linesOf(no).forEach(o => { const tr = rowOf(o.id); if (tr) tr.outerHTML = line(o); });
   const f = $('obf'); if (f) f.innerHTML = chips(); after();
 }
-const rowOf = no => [...document.querySelectorAll('#obb tr')].find(r => r.dataset.no === no);
-const cellOf = (no, k) => { const r = rowOf(no); return r && r.querySelector(`[data-k="${k}"]`); };
-function select(no, k) { const td = cellOf(no, k); if (!td) return; sel = { no, k }; td.focus({ preventScroll: true }); td.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+const rowOf = id => [...document.querySelectorAll('#obb tr')].find(r => r.dataset.id === id);
+const cellOf = (id, k) => { const r = rowOf(id); return r && r.querySelector(`[data-k="${k}"]`); };
+function select(id, k) { const td = cellOf(id, k); if (!td) return; sel = { id, k }; td.focus({ preventScroll: true }); td.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 function move(dx, dy) {
-  const rows = [...document.querySelectorAll('#obb tr[data-no]')], r = rows.findIndex(x => x.dataset.no === sel.no), i = COLS.findIndex(c => c.k === sel.k);
+  const rows = [...document.querySelectorAll('#obb tr[data-id]')], r = rows.findIndex(x => x.dataset.id === sel.id), i = COLS.findIndex(c => c.k === sel.k);
   let x = i + dx, y = r + dy; if (x >= COLS.length) { x = 1; y++; } else if (x < 0) x = 0;
-  const row = rows[Math.max(0, Math.min(rows.length - 1, y))]; if (row) select(row.dataset.no, COLS[x].k);
+  const row = rows[Math.max(0, Math.min(rows.length - 1, y))]; if (row) select(row.dataset.id, COLS[x].k);
 }
 /* The order a typed value belongs to: the empty line becomes a real order first. */
-function setCell(no, k, v) {
-  if (no !== NEW) { change([no], () => put(find(no), k, v)); redrawRow(no); return no; }
-  const o = blank(); change([o.no], () => { orders().push(o); put(o, k, v); });
-  shown.unshift(o); rowOf(NEW).outerHTML = line(null) + line(o); redrawRow(o.no); return o.no;   // and a clean empty line above it
+function setCell(id, k, v) {
+  if (id !== NEW) { const o = find(id); change(linesOf(o.no).map(x => x.id), () => putAll(o, k, v)); redrawOrder(o.no); return id; }
+  const o = blank(); change([o.id], () => { orders().push(o); putAll(o, k, v); });
+  shown.unshift(o); rowOf(NEW).outerHTML = line(null) + line(o); redrawOrder(o.no); return o.id;   // and a clean empty line above it
+}
+/* The + next to an order number: one more line under the order, ready to type what the item is. */
+function addLine(id) {
+  const o = find(id), L = linesOf(o.no), n = another(o), last = L.filter(x => rowOf(x.id)).pop();
+  change([n.id], () => orders().push(n));
+  shown.splice(shown.indexOf(last) + 1, 0, n); rowOf(last.id).insertAdjacentHTML('afterend', line(n)); redrawOrder(o.no);
+  lookups(); select(n.id, 'item'); startEdit(cellOf(n.id, 'item'));
 }
 function startEdit(td, first) {
-  const no = td.parentNode.dataset.no, c = COL[td.dataset.k], o = no === NEW ? null : find(no);
+  const id = td.parentNode.dataset.id, c = COL[td.dataset.k], o = id === NEW ? null : find(id);
   if (edit || /^(open|sum|tick)$/.test(c.kind) || (c.kind === 'status' && o)) return;
   const v = o ? o[c.k] ?? '' : '', w = `id="obe" aria-label="${esc(c.name)}"`;
   td.innerHTML = c.list ? `<select ${w}>${c.kind === 'pick' ? '<option></option>' : ''}${c.list.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`
     : c.kind === 'date' ? `<input ${w} type="date" value="${esc(v)}">`
     : `<input ${w} type="text" ${isNum(c) ? 'inputmode="decimal"' : c.kind === 'tel' ? 'inputmode="tel"' : ''} ${lists(c.k)} autocomplete="off" value="${esc(first ?? v)}">`;
-  const e = $('obe'); edit = { no, k: c.k, td, old: String(v) };
-  sel = { no, k: c.k }; e.focus(); if (first != null) e.setSelectionRange(9, 9); else if (e.select) e.select();
+  const e = $('obe'); edit = { id, k: c.k, td, old: String(v) };
+  sel = { id, k: c.k }; e.focus(); if (first != null) e.setSelectionRange(9, 9); else if (e.select) e.select();
   if (c.list) e.onchange = () => endEdit(true, 0, 0);
   e.onblur = () => endEdit(true);
 }
@@ -236,11 +284,12 @@ function lookups() {   // names of earlier customers and the ways to deliver, fo
 }
 function endEdit(keep, dx, dy) {
   if (!edit) return;
-  const { no, k, td, old } = edit, e = $('obe'), raw = e ? e.value : old; edit = null;
-  const v = parse(COL[k], raw); let id = no;
+  const { id: at, k, td, old } = edit, e = $('obe'), raw = e ? e.value : old; edit = null;
+  const v = parse(COL[k], raw); let id = at;
   if (keep && raw !== old && v === undefined) app().toast(COL[k].kind === 'date' ? 'That is not a date' : `"${raw}" is not an amount`);
-  if (keep && raw !== old && v !== undefined) id = setCell(no, k, v);
-  else { const t = document.createElement('tr'); t.innerHTML = cell(no === NEW ? null : find(no), COL[k]); td.replaceWith(t.firstElementChild); }
+  if (keep && raw !== old && v !== undefined) id = setCell(at, k, v);
+  else { const t = document.createElement('tr'); t.innerHTML = cell(at === NEW ? null : find(at), COL[k]); td.replaceWith(t.firstElementChild); }
+  if (stale) { stale = false; redraw(); }
   if (dx != null) { select(id, k); if (dx || dy) move(dx, dy); }
 }
 /* Rows copied from Excel or Google Sheets, from the chosen cell to the right and down. */
@@ -252,58 +301,101 @@ function paste(text) {
     else if (ch === '"' && r[r.length - 1] === '') q = true; else if (ch === '\t') r.push(''); else if (ch === '\n') { rows.push(r); r = ['']; } else r[r.length - 1] += ch;
   }
   rows.push(r);
-  const at = COLS.findIndex(c => c.k === sel.k), from = shown.findIndex(o => o.no === sel.no), fresh = []; let skipped = 0, n = orders().length;
-  const target = rows.map((_, i) => { const o = sel.no === NEW ? null : shown[from + i]; if (o) return o; const b = blank(); b.no = 'AB-' + String(+nextNo().slice(3) + fresh.length).padStart(3, '0'); fresh.push(b); return b; });
-  change(target.map(o => o.no), () => {
+  const at = COLS.findIndex(c => c.k === sel.k), from = shown.findIndex(o => o.id === sel.id), fresh = []; let skipped = 0, n = orders().length;
+  const target = rows.map((_, i) => { const o = sel.id === NEW ? null : shown[from + i]; if (o) return o; const b = blank(); b.no = 'AB-' + String(+nextNo().slice(3) + fresh.length).padStart(3, '0'); fresh.push(b); return b; });
+  change(target.flatMap(o => [o.id, ...linesOf(o.no).map(x => x.id)]), () => {
     orders().push(...fresh);
     rows.forEach((cells, i) => cells.forEach((t, j) => {
       const c = COLS[at + j]; if (!c || /^(open|sum)$/.test(c.kind)) return;
       if (!t.trim() && fresh.includes(target[i])) return;
-      const v = parse(c, t); if (v === undefined) { skipped++; return; } put(target[i], c.k, v);
+      const v = parse(c, t); if (v === undefined) { skipped++; return; } putAll(target[i], c.k, v);
     }));
   });
-  const first = target[0].no, k = sel.k; app().render(); select(first, k);
+  const first = target[0].id, k = sel.k; app().render(); select(first, k);
   app().toast((orders().length > n ? `${orders().length - n} new order${orders().length - n === 1 ? '' : 's'} added` : 'Pasted') + (skipped ? `, ${skipped} cell${skipped === 1 ? '' : 's'} could not be read` : ''));
 }
 
-/* ---------- One order as a form ---------- */
-function field(o, k) {
-  const c = COL[k], id = 'ob_' + k, v = o[k] ?? '';
+/* ---------- One order as a form: the customer once, and every item under it ---------- */
+const HEAD = ['name', 'phone', 'email', 'via', 'date'], PAY = ['ship', 'disc', 'code', 'method', 'paid', 'paidAt', 'ref'], ITEM = ['type', 'item', 'qty', 'price', 'designs', 'printed', 'notes', 'files'];
+function field(k, v, id = 'ob_' + k) {
+  const c = COL[k]; v = v ?? '';
+  if (c.kind === 'tick') return `<label class="chk f-item"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}>${c.name}</label>`;
   const i = c.list ? `<select id="${id}">${c.kind === 'pick' ? '<option></option>' : ''}${c.list.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`
     : k === 'notes' || k === 'item' ? `<textarea id="${id}" rows="2" maxlength="1000">${esc(v)}</textarea>`
     : `<input id="${id}" type="${c.kind === 'date' ? 'date' : 'text'}" ${isNum(c) ? 'inputmode="decimal"' : c.kind === 'tel' ? 'inputmode="tel"' : ''} ${lists(k)} autocomplete="off" value="${esc(v)}">`;
   return `<div class="f-${k}"><label for="${id}">${c.name}${c.kind === 'rand' ? ' (R)' : ''}</label>${i}</div>`;
 }
-const FORM = [['Customer', ['name', 'phone', 'email', 'via', 'date']], ['The order', ['type', 'item', 'qty', 'designs', 'notes', 'files']], ['Money', ['price', 'ship', 'disc', 'code', 'method', 'paid', 'paidAt', 'ref']], ['Delivery', ['where']]];
-let form = null;   // { no, was } while the form is open
-function openForm(no) {
-  const o = no ? find(no) : blank(); if (!o) return; form = { no, fresh: o };
-  lookups();
-  const d = String(o.phone).replace(/\D/g, ''), first = o.name.trim().split(/\s+/)[0];
-  const wa = d.length > 8 ? 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(`Hi ${first}, this is Aurora Studios about your order ${o.no}. `) : '';
-  app().panel(`<form id="obform"><div class="hd"><div><h2 style="margin:0">${no ? esc(o.name || 'No name yet') : 'New order'}</h2><div style="color:var(--soft)">${esc(o.no)} · Aurora Order Book</div></div><button type="button" class="x" data-close aria-label="Close">×</button></div>
-  ${wa ? `<div class="acts" style="margin-top:0"><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first)}</a></div>` : ''}
-  <label for="ob_status">Status</label><select id="ob_status">${STATUS.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
-  <label class="chk"><input type="checkbox" id="ob_printed" ${o.printed ? 'checked' : ''}>Printed or made</label>
-  ${FORM.map(([h, ks]) => `<h3>${h}</h3><div class="ob-form">${ks.map(k => field(o, k)).join('')}</div>${h === 'Money' ? '<p class="ob-tot" id="obTot"></p>' : ''}`).join('')}
-  <div class="acts ob-end"><button class="btn main">${no ? 'Save order' : 'Add to the Order Book'}</button>${no ? '<button type="button" class="btn" data-ob="delete">Delete order</button>' : ''}</div></form>`);
-  formTotal(); if (!no) $('ob_name').focus();
+const headOf = L => ({ ...Object.fromEntries(SHARED.map(k => [k, L[0][k]])), ship: sumOf(L, o => o.ship) || null, disc: sumOf(L, o => o.disc) || null, paid: sumOf(L, o => o.paid) || null, code: L.map(o => o.code).find(Boolean) || '' });
+let form = null;   // while it is open: { no, isNew, head, items, join, was: the head as it was }
+function openForm(no, addItem) {
+  const L = no ? linesOf(no) : [blank()]; if (!L.length) return;
+  form = { no: L[0].no, isNew: !no, head: headOf(L), was: headOf(L), items: L.map(o => ({ ...o })), join: '' };
+  if (addItem) form.items.push(another(L[0]));
+  lookups(); drawForm();
+  if (addItem) { const e = $(`ob_${form.items.length - 1}_item`); e.focus(); e.closest('fieldset').scrollIntoView({ block: 'start' }); } else if (!no) $('ob_name').focus();
 }
-const readNum = k => { const v = parse(COL[k], $('ob_' + k).value); return v || 0; };
-function formTotal() { if (!$('obTot')) return; const t = { price: readNum('price'), qty: readNum('qty'), ship: readNum('ship'), disc: readNum('disc') }; $('obTot').innerHTML = `Total <b>${rand(total(t))}</b> To pay <b>${rand(due(t))}</b>`; }
-function saveForm() {
-  const o = form.no ? find(form.no) : form.fresh, vals = [];
-  for (const c of COLS) {
-    const e = $('ob_' + c.k); if (!e) continue;
-    const v = c.kind === 'tick' ? e.checked : parse(c, e.value);
-    if (v === undefined) { app().toast(`Please check "${c.name}"`); e.focus(); return; }
-    if ((v ?? '') !== (o[c.k] ?? '')) vals.push([c.k, v]);
-  }
-  if (!form.no && !vals.length) { app().toast('Fill in the order first'); return; }
-  const by = x => x[0] === 'paid' ? 1 : x[0] === 'status' ? 2 : 0;   // money first, then what the status fills in
-  vals.sort((a, b) => by(a) - by(b));
-  if (vals.length) change([o.no], () => { if (!form.no) orders().push(o); vals.forEach(([k, v]) => put(o, k, v)); });
-  const isNew = !form.no; app().close(); form = null; app().render(); app().toast(isNew ? `${o.no} added` : 'Order saved');
+function drawForm() {
+  const { no, isNew, head: h, items } = form, many = items.length > 1, d = String(h.phone).replace(/\D/g, ''), first = h.name.trim().split(/\s+/)[0];
+  const wa = !isNew && d.length > 8 ? 'https://wa.me/' + (d.startsWith('0') ? '27' + d.slice(1) : d) + '?text=' + encodeURIComponent(`Hi ${first}, this is Aurora Studios about your order ${no}. `) : '';
+  const mates = isNew || !h.name.trim() ? [] : byOrder(orders()).filter(L => L[0].no !== no && !DONE.test(L[0].status) && L[0].name.trim().toLowerCase() === h.name.trim().toLowerCase());
+  app().panel(`<form id="obform"><div class="hd"><div><h2 style="margin:0">${isNew ? 'New order' : esc(h.name || 'No name yet')}</h2><div style="color:var(--soft)">${esc(no)} · ${items.length} item${many ? 's' : ''} · Aurora Order Book</div></div><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  ${wa ? `<div class="acts" style="margin-top:0"><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first)}</a></div>` : ''}
+  <label for="ob_status">Status${many ? ' of the whole order' : ''}</label><select id="ob_status">${STATUS.map(s => `<option ${s === h.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+  <h3>Customer</h3><div class="ob-form">${HEAD.map(k => field(k, h[k])).join('')}</div>
+  <h3>What they ordered</h3>${items.map((o, i) => `<fieldset class="ob-item"><legend>Item ${i + 1}</legend><div class="ob-form">${ITEM.map(k => field(k, o[k], `ob_${i}_${k}`)).join('')}</div>${many ? `<div class="acts"><button type="button" class="btn" data-obrm="${i}">Remove item</button>${isNew || !find(o.id) ? '' : `<button type="button" class="btn" data-obsplit="${i}">Make it its own order</button>`}</div>` : ''}</fieldset>`).join('')}
+  <div class="acts"><button type="button" class="btn" data-ob="item">+ Add another item</button></div>
+  <h3>Money${many ? ' for the whole order' : ''}</h3><div class="ob-form">${PAY.map(k => field(k, h[k])).join('')}</div><p class="ob-tot" id="obTot"></p>
+  <h3>Delivery</h3><div class="ob-form">${field('where', h.where)}</div>
+  ${mates.length ? `<label for="ob_join">Put together with another order of ${esc(first)}</label><select id="ob_join"><option value="">No, keep it as ${esc(no)}</option>${mates.map(L => `<option value="${esc(L[0].no)}" ${form.join === L[0].no ? 'selected' : ''}>${esc(L[0].no)}: ${esc(L.map(o => o.item).filter(Boolean).join(', ').slice(0, 60) || 'no item yet')}</option>`).join('')}</select>` : ''}
+  <div class="acts ob-end"><button class="btn main">${isNew ? 'Add to the Order Book' : 'Save order'}</button>${isNew ? '' : '<button type="button" class="btn" data-ob="delete">Delete order</button>'}</div></form>`);
+  formTotal();
+}
+const redrawForm = () => { const b = $('box'), y = b.scrollTop; drawForm(); b.scrollTop = y; };
+/* What is typed in the form, into form.head and form.items. Returns the first field that cannot be used. */
+function readForm() {
+  let bad = null;
+  const get = (to, k, id) => { const e = $(id), c = COL[k]; if (!e) return; const v = c.kind === 'tick' ? e.checked : parse(c, e.value); if (v === undefined) bad = bad || e; else to[k] = v; };
+  ['status', ...HEAD, ...PAY, 'where'].forEach(k => get(form.head, k, 'ob_' + k));
+  form.items.forEach((o, i) => ITEM.forEach(k => get(o, k, `ob_${i}_${k}`)));
+  if ($('ob_join')) form.join = $('ob_join').value;
+  return bad;
+}
+function badField(e) { if (!e) return false; app().toast(`Please check "${e.labels[0].textContent}"`); e.focus(); return true; }
+function formTotal() {
+  if (!$('obTot') || !form) return; readForm();
+  const t = sumOf(form.items, o => (o.price || 0) * (o.qty || 0)) + (form.head.ship || 0), d = Math.max(0, cents(t - (form.head.disc || 0)));
+  $('obTot').innerHTML = `Total <b>${rand(cents(t))}</b> To pay <b>${rand(d)}</b>`;
+}
+function saveForm(split) {
+  if (badField(readForm())) return;
+  const { no, isNew, head: h, was, items, join } = form, old = isNew ? [] : linesOf(no), diff = k => (h[k] ?? '') !== (was[k] ?? '');
+  if (isNew && !h.name && !items.some(o => o.item || o.price)) { app().toast('Fill in the order first'); return; }
+  const to = join ? linesOf(join) : [], keep = items.map(o => o.id);
+  change([...old, ...items, ...to].map(o => o.id), () => {
+    const all = orders();
+    old.filter(o => !keep.includes(o.id)).forEach(o => all.splice(all.indexOf(o), 1));
+    const L = items.map(x => {
+      let o = find(x.id); if (!o) { o = another(old[0] || { ...x, no }); all.push(o); o.id = x.id; }
+      ITEM.forEach(k => { if ((x[k] ?? '') !== (o[k] ?? '')) put(o, k, x[k]); }); return o;
+    });
+    if (diff('name')) L.forEach(o => put(o, 'name', h.name));
+    SHARED.filter(k => k !== 'name' && k !== 'status' && diff(k)).forEach(k => L.forEach(o => { o[k] = h[k]; }));
+    if (diff('ship')) L.forEach((o, i) => { o.ship = i ? null : h.ship; });
+    if (diff('code')) L.forEach((o, i) => { o.code = i ? '' : h.code; });
+    if (diff('disc') || (h.disc && L.length !== old.length)) spread(L, 'disc', h.disc, total);
+    L.forEach(o => { if (o.auto) o.paid = due(o) || null; });
+    if (diff('paid')) payOrder(L, h.paid);
+    if (diff('status')) L.forEach(o => put(o, 'status', h.status));
+    if (split != null) { const n = nextNo(); L[split].no = n; }
+    if (to.length) L.forEach(o => { o.no = join; SHARED.forEach(k => { o[k] = to[0][k]; }); });
+  });
+  app().close(); form = null; app().render();
+  app().toast(split != null ? 'The item now has its own order number' : join ? `Now part of ${join}` : isNew ? `${no} added` : 'Order saved');
+}
+function deleteOrder() {
+  const L = linesOf(form.no), no = form.no;
+  change(L.map(o => o.id), () => { const all = orders(); L.forEach(o => all.splice(all.indexOf(o), 1)); });
+  app().close(); form = null; app().render(); app().toast(no + ' deleted. Undo brings it back.');
 }
 
 /* ---------- Dashboard ---------- */
@@ -314,15 +406,15 @@ function range() {
   return period === 'month' ? [new Date(y, m, 1), end] : period === 'last' ? [new Date(y, m - 1, 1), new Date(y, m, 1)] : period === 'year' ? [new Date(y, 0, 1), end] : [new Date(y, m, n.getDate() - 29), end];
 }
 /* Both kinds of order in one shape, for the sums only. They are never added to one list. */
-const bookRows = () => orders().map(o => ({ no: o.no, name: o.name, what: o.item, kind: o.type || 'Not filled in', status: o.status, printed: o.printed, date: o.date ? +day(o.date) : 0, due: due(o), paid: o.paid || 0, paidAt: o.paidAt ? +day(o.paidAt) : 0 }));
-const webRows = () => { const a = app(); return a.D.orders.filter(o => !a.isTest(o)).map(o => ({ no: o.no, name: o.name, what: o.sheet + (o.qty > 1 ? ' × ' + o.qty : ''), kind: o.sheet, status: a.st(o), printed: o.printed, date: o.date || 0, due: o.due, paid: o.paid, paidAt: o.paid ? o.paidAt || 0 : 0 })); };
+const bookRows = () => byOrder(orders()).map(L => ({ no: L[0].no, name: L[0].name, what: L.map(o => o.item).filter(Boolean).join(', '), kinds: L.map(o => o.type || 'Not filled in'), status: L[0].status, printed: L.every(o => o.printed), date: L[0].date ? +day(L[0].date) : 0, due: sumOf(L, due), paid: sumOf(L, o => o.paid), paidAt: L[0].paidAt ? +day(L[0].paidAt) : 0 }));
+const webRows = () => { const a = app(); return a.D.orders.filter(o => !a.isTest(o)).map(o => ({ no: o.no, name: o.name, what: o.sheet + (o.qty > 1 ? ' × ' + o.qty : ''), kinds: [o.sheet], status: a.st(o), printed: o.printed, date: o.date || 0, due: o.due, paid: o.paid, paidAt: o.paid ? o.paidAt || 0 : 0 })); };
 const SRC = { book: { name: 'Aurora Order Book', sub: 'WhatsApp and email orders you type in', kinds: 'What people order', f: 'data-obgo', open: 'data-obopen', tab: 'book', make: 'Paid, to make' }, web: { name: 'Website orders', sub: 'Gang sheets and accepted school quotes', kinds: 'What people ordered', f: 'data-f', open: 'data-order', tab: 'orders', make: 'Paid, to print' } };
 const NEED = { New: o => o.status === 'New', Waiting: o => o.status === 'Waiting for EFT', Print: o => o.status === 'Paid' && !o.printed, Ready: o => o.status === 'Ready' };
 const inside = (t, [a, b]) => t >= +a && t < +b;
 function side(id, L) {
   const s = SRC[id], r = range(), came = L.filter(o => inside(o.date, r) && o.status !== 'Cancelled'), paid = L.filter(o => o.paid && inside(o.paidAt, r));
   const owe = L.filter(o => o.status !== 'Cancelled').reduce((a, o) => a + Math.max(0, o.due - o.paid), 0), k = {};
-  came.forEach(o => { k[o.kind] = (k[o.kind] || 0) + 1; });
+  came.forEach(o => { o.kinds.forEach(x => { k[x] = (k[x] || 0) + 1; }); });
   const kinds = Object.entries(k).sort((a, b) => b[1] - a[1]), big = Math.max(1, ...kinds.map(x => x[1])), todo = L.filter(o => Object.values(NEED).some(f => f(o))).sort((a, b) => a.date - b.date);
   return `<section class="db-side ${id}" aria-label="${s.name}"><header><div><h2>${s.name}</h2><p>${s.sub}</p></div><button type="button" class="btn" data-tab="${s.tab}">Open</button></header>
    <div class="db-in"><div class="db-nums"><div class="hero"><b>${rand(paid.reduce((a, o) => a + o.paid, 0))}</b><span>Paid, ${PERIODS[period].toLowerCase()}</span></div><div><b>${came.length}</b><span>Orders received</span></div><div><b>${rand(owe)}</b><span>Still owed now</span></div></div>
@@ -368,7 +460,7 @@ document.addEventListener('pointerdown', e => {
   const k = e.target.dataset && e.target.dataset.grip; if (!k) return;
   e.preventDefault(); e.target.setPointerCapture(e.pointerId); drag = { k, x: e.clientX, w: width(COL[k]), el: e.target }; e.target.classList.add('on');
 });
-document.addEventListener('pointermove', e => { if (drag) { widths[drag.k] = Math.round(Math.max(48, Math.min(800, drag.w + e.clientX - drag.x))); setWidths(); } });
+document.addEventListener('pointermove', e => { if (drag) { widths[drag.k] = Math.round(Math.max(drag.k === 'no' ? 110 : 48, Math.min(800, drag.w + e.clientX - drag.x))); setWidths(); } });
 ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (drag) { drag.el.classList.remove('on'); drag = null; keepWidths(); } }));
 document.addEventListener('dblclick', e => { const k = e.target.dataset && e.target.dataset.grip; if (k) { delete widths[k]; setWidths(); keepWidths(); } });
 const inGrid = e => e.target.closest && e.target.closest('#obb');
@@ -376,6 +468,10 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button,td,a'); if (!t || !app() || !app().D || !app().D.book) return;
   const d = t.dataset;
   if (d.obopen) { e.stopPropagation(); openForm(d.obopen); }
+  else if (d.obadd) { e.stopPropagation(); addLine(d.obadd); }
+  else if (d.obrm) { readForm(); form.items.splice(+d.obrm, 1); redrawForm(); }
+  else if (d.obsplit) saveForm(+d.obsplit);
+  else if (d.ob === 'item') { readForm(); const h = form.head, n = blank(); n.no = form.no; SHARED.forEach(k => { n[k] = h[k]; }); form.items.push(n); redrawForm(); $(`ob_${form.items.length - 1}_item`).focus(); }
   else if (d.obf) { filter = d.obf; limit = 200; redraw(); }
   else if (d.obgo) { filter = d.obgo; search = ''; app().go('book'); }
   else if (d.obsort) { if (sort === d.obsort) down = !down; else { sort = d.obsort; down = false; } const g = $('obg'), x = g.scrollLeft; app().render(); $('obg').scrollLeft = x; }
@@ -384,17 +480,17 @@ document.addEventListener('click', e => {
   else if (d.ob === 'undo') undoLast();
   else if (d.ob === 'retry') flush();
   else if (d.ob === 'more') { limit += 200; redraw(); }
-  else if (d.ob === 'delete') { if (!app().sure(t)) return; const no = form.no; change([no], () => orders().splice(orders().findIndex(o => o.no === no), 1)); app().close(); app().render(); app().toast(no + ' deleted. Undo brings it back.'); }
+  else if (d.ob === 'delete') { if (app().sure(t)) deleteOrder(); }
   else if (t.tagName === 'TD' && inGrid(e) && d.k && !e.target.closest('input,select,a')) {
-    const again = sel && sel.k === d.k && sel.no === t.parentNode.dataset.no; sel = { no: t.parentNode.dataset.no, k: d.k };
-    if (again || matchMedia('(pointer:coarse)').matches || sel.no === NEW) { lookups(); startEdit(t); } else t.focus({ preventScroll: true });
+    const again = sel && sel.k === d.k && sel.id === t.parentNode.dataset.id; sel = { id: t.parentNode.dataset.id, k: d.k };
+    if (again || matchMedia('(pointer:coarse)').matches || sel.id === NEW) { lookups(); startEdit(t); } else t.focus({ preventScroll: true });
   }
 });
 document.addEventListener('dblclick', e => { const t = inGrid(e) && e.target.closest('td[data-k]'); if (t && !edit) startEdit(t); });
 document.addEventListener('change', e => {
   const tr = inGrid(e) && e.target.closest('tr'); if (!tr) return;
-  if (e.target.matches('[data-obst]')) { setCell(tr.dataset.no, 'status', e.target.value); select(tr.dataset.no, 'status'); }
-  if (e.target.matches('[data-obtick]')) { setCell(tr.dataset.no, 'printed', e.target.checked); select(tr.dataset.no, 'printed'); }
+  if (e.target.matches('[data-obst]')) { setCell(tr.dataset.id, 'status', e.target.value); select(tr.dataset.id, 'status'); }
+  if (e.target.matches('[data-obtick]')) { setCell(tr.dataset.id, 'printed', e.target.checked); select(tr.dataset.id, 'printed'); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'obq') { search = e.target.value; limit = 200; redraw(); }
@@ -411,20 +507,20 @@ document.addEventListener('keydown', e => {
   }
   const td = e.target.closest('[data-k]'); if (!td) return;
   if (e.target !== td && !/^(Tab|Escape)$/.test(e.key)) return;   // the status list and the tick box have their own keys
-  sel = { no: td.parentNode.dataset.no, k: td.dataset.k };
+  sel = { id: td.parentNode.dataset.id, k: td.dataset.k };
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (step && e.key !== 'Enter') { e.preventDefault(); move(...step); }
   else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); const own = td.querySelector('button,select,input'); if (own) { own.focus(); if (own.tagName === 'BUTTON') own.click(); } else { lookups(); startEdit(td); } }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.no !== NEW && !/^(open|sum|status|tick)$/.test(COL[sel.k].kind)) { e.preventDefault(); const { no, k } = sel; setCell(no, k, isNum(COL[k]) ? null : ''); select(no, k); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.id !== NEW && !/^(open|sum|status|tick)$/.test(COL[sel.k].kind)) { e.preventDefault(); const { id, k } = sel; setCell(id, k, isNum(COL[k]) ? null : ''); select(id, k); }
   else if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); lookups(); startEdit(td, COL[sel.k].list || COL[sel.k].kind === 'date' ? undefined : e.key); }
 }, true);
 const onCell = () => !edit && sel && document.activeElement && document.activeElement.matches('#obb [data-k]');
 document.addEventListener('paste', e => { if (onCell()) { e.preventDefault(); paste(e.clipboardData.getData('text/plain')); } });
-document.addEventListener('copy', e => { if (onCell() && !String(getSelection())) { const o = find(sel.no); if (o) { e.preventDefault(); e.clipboardData.setData('text/plain', asText(o, COL[sel.k])); } } });
+document.addEventListener('copy', e => { if (onCell() && !String(getSelection())) { const o = find(sel.id); if (o) { e.preventDefault(); e.clipboardData.setData('text/plain', asText(o, COL[sel.k])); } } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && dirty.size) flush(); });
 addEventListener('beforeunload', e => { if (dirty.size) { flush(); e.preventDefault(); } });
 addEventListener('resize', chart);
 
-return { view, after, dash, dashAfter: chart, busy: () => !!edit || dirty.size > 0 || sending > 0, openCount: () => orders().filter(F.Open[1]).length };
+return { view, after, dash, dashAfter: chart, busy: () => !!edit || dirty.size > 0 || sending > 0, openCount: () => countOrders(orders().filter(F.Open[1])) };
 })();

@@ -1644,15 +1644,24 @@ function bookAdmin_() {
   if (!prop_('BOOK_SHEET_ID')) return null;
   try {
     const sh = bookSheet_();
+    if (bookRead_(sh).some(o => !o.id)) {   // lines typed in the sheet itself: give them their hidden ID
+      const lock = LockService.getScriptLock(); lock.waitLock(10000);
+      try { bookRead_(sh).filter(o => !o.id).forEach(o => sh.getRange(o.row, bookCol_('id')).setValue('s' + Utilities.getUuid().slice(0, 13))); } finally { lock.releaseLock(); }
+    }
     return { url: sh.getParent().getUrl(), orders: bookRead_(sh).map(o => { ['row', 'total', 'due'].forEach(k => delete o[k]); return o; }) };
   } catch (e) { console.error('Order Book: ' + e.message); return null; }
 }
 function bookFind_(all, o) { return all.find(x => x.id === String(o.id || '') && (x.id || x.no === String(o.no))); }
-// { order } -> { no }: the order's number, which is a new one if another device already used it.
+// { order } -> { no }: the order's number. Each line is one item; lines with the same number are one order.
+// order.with = the ID of a saved line of the same order: only then may a number that is in use be shared.
+// Otherwise another device used it first, and this order gets the next free number.
 function bookSave_(p) {
   const o = p || {}, sh = bookSheet_(), all = bookRead_(sh), old = bookFind_(all, o);
-  let no = old ? old.no : String(o.no || '');
-  if (!old && (!/^AB-\d{3,7}$/.test(no) || all.some(x => x.no === no)))
+  const mate = o.with ? all.find(x => x.id === String(o.with)) : null;
+  let no = String(o.no || '');
+  if (old && no === old.no) no = old.no;
+  else if (mate) no = mate.no;
+  else if (!/^AB-\d{3,7}$/.test(no) || all.some(x => x.no === no && x !== old))
     no = 'AB-' + String(all.reduce((m, x) => Math.max(m, Number((x.no.match(/\d+$/) || [0])[0])), 0) + 1).padStart(3, '0');
   const num = k => o[k] == null || o[k] === '' || !isFinite(o[k]) ? '' : Math.max(0, Math.min(1e7, Math.round(Number(o[k]) * 100) / 100));
   const total = Math.round(((num('price') || 0) * (num('qty') || 0) + (num('ship') || 0)) * 100) / 100;
@@ -1678,8 +1687,9 @@ function testOrderBook() {
   const id = 'test' + Date.now(), o = { id: id, no: 'AB-001', name: '=Test', status: 'Paid', date: '2026-12-31', phone: '0820000000', ref: '12/3', qty: 2, price: 10.5, ship: 5, disc: 1, paid: 25, paidAt: '2027-01-02', printed: true, notes: '- a\nb' };
   try {
     bookSave_(o); bookSave_(Object.assign(o, { qty: 3 }));
-    const x = bookAdmin_().orders.filter(y => y.id === id), bad = Object.keys(o).filter(k => k !== 'no' && (x[0] || {})[k] !== o[k]);
-    console.log(x.length === 1 && !bad.length ? 'Order Book OK' : 'PROBLEM: ' + x.length + ' rows, wrong: ' + bad.join(', ') + ' ' + JSON.stringify(x));
-  } finally { bookRead_(bookSheet_()).filter(y => y.id === id).forEach(bookDelete_); }
+    bookSave_(Object.assign({}, o, { id: id + 'b', with: id }));   // a second item in the same order
+    const all = bookAdmin_().orders, x = all.filter(y => y.id === id), two = all.filter(y => y.id === id + 'b' && x[0] && y.no === x[0].no).length === 1, bad = Object.keys(o).filter(k => k !== 'no' && (x[0] || {})[k] !== o[k]);
+    console.log(x.length === 1 && two && !bad.length ? 'Order Book OK' : 'PROBLEM: ' + x.length + ' rows, wrong: ' + bad.join(', ') + ' ' + JSON.stringify(x));
+  } finally { [id, id + 'b'].forEach(i => bookDelete_({ id: i })); }
   console.log('Orders left: ' + bookAdmin_().orders.length);
 }
