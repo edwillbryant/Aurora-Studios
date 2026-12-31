@@ -14,7 +14,11 @@ const rand = n => 'R' + Number(n || 0).toLocaleString('en-ZA', { minimumFraction
 const isTest = q => /^TEST-/.test(q.no);
 let sel = '', filter = 'All', settingsOpen = false;
 /* A quote that was moved is in the Orders tab under its own number; from then on its status is the order's. */
-const MOVED = 'In Web orders', orderOf = q => app().D.orders.find(o => o.no === q.no), place = q => orderOf(q) ? MOVED : q.status;
+const MOVED = 'In Web orders', orderOf = q => app().D.orders.find(o => o.no === q.no), EXPIRED = 'Expired', place = q => orderOf(q) ? MOVED : expired(q) ? EXPIRED : q.status;
+/* A quote is valid for 7 days from the day it was sent (q.edit.sent; older quotes: the day of the request), up to the end of the last day. */
+const VALID = 7, until = q => { const d = new Date(q.edit.sent || q.date); d.setDate(d.getDate() + VALID); return d.setHours(23, 59, 59, 999); };
+const expired = q => q.status === 'Quoted' && Date.now() > until(q), dayName = t => new Date(t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' });
+const sentNow = q => { q.edit.sent = Date.now(); };
 const Q = () => data().quotes.find(q => q.no === sel);
 
 /* ---------- Order -> labels -> sheets -> price ---------- */
@@ -108,7 +112,7 @@ function message(q, r) {
   r.tags.forEach(t => L.push(`${t.n > 1 ? t.many : t.name}: ${r.miss.includes(t) ? 'price to follow' : rand(t.n * +t.each)}`));
   if (+e.extra) L.push(`Extra: ${rand(+e.extra)}`);
   if (+e.discount) L.push(`Discount: -${rand(+e.discount)}`);
-  L.push(`${o.c.delivery.split(' (')[0]}: ${r.delivery ? rand(r.delivery) : 'free'}`, `*Total${r.miss.length || r.noPage ? ' so far' : ''}: ${rand(r.total)}*`, '', 'Please check the spelling of each name. Reply YES to go ahead and we will send the payment details. We print once the full amount is paid.');
+  L.push(`${o.c.delivery.split(' (')[0]}: ${r.delivery ? rand(r.delivery) : 'free'}`, `*Total${r.miss.length || r.noPage ? ' so far' : ''}: ${rand(r.total)}*`, '', `This quote is valid for ${VALID} days.`, 'Please check the spelling of each name. Reply YES to go ahead and we will send the payment details. We print once the full amount is paid.');
   return L.join('\n');
 }
 const infoText = `Hi! Thank you for asking about our back to school labels, tags and timetables. Tell us what you need here and I'll send you a quote: ${PAGE}`;
@@ -136,7 +140,7 @@ function view() {
   const n = s => d.quotes.filter(q => s === 'All' || place(q) === s).length, list = d.quotes.filter(q => filter === 'All' || place(q) === filter), s = d.settings;
   return `<div class="top"><div><h1>School quotes</h1><p>Requests from the back to school page.</p></div><button class="refresh" data-reload>Refresh</button></div>
   <div class="card tick" style="padding:16px"><div><b>The back to school page is ${s.open ? 'open' : 'closed'}</b><br><span class="note">${s.open ? 'Customers can send requests, and the main page shows a Back to school section.' : 'Customers see a “not open yet” note with your WhatsApp button. The test link still works.'} <a href="/back-to-school/${s.open ? '' : '?test=1'}" target="_blank" rel="noopener" style="color:var(--wine)">${s.open ? 'See the page' : 'Open the test page'}</a></span></div><button type="button" class="toggle" data-sq-open aria-pressed="${s.open}" aria-label="Back to school page open"></button></div>
-  <div class="filters" style="margin-top:16px">${['All', ...STATUSES, MOVED].map(f => `<button type="button" data-sq-filter="${f}" class="${f === filter ? 'on' : ''}">${f}${n(f) ? ` (${n(f)})` : ''}</button>`).join('')}</div>
+  <div class="filters" style="margin-top:16px">${['All', 'New', 'Quoted', EXPIRED, 'Accepted', 'Printed', 'Declined', MOVED].map(f => `<button type="button" data-sq-filter="${f}" class="${f === filter ? 'on' : ''}">${f}${n(f) ? ` (${n(f)})` : ''}</button>`).join('')}</div>
   <div class="list">${list.map(q => { const kids = q.order.kids; return `<button type="button" class="row" data-sq-quote="${esc(q.no)}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(q.order.c.name)}</div><div class="m">${esc(q.no)} · ${kids.map(k => esc(k.name)).join(', ')}</div></div><div class="r"><b>${q.total == null ? 'To price' : rand(q.total)}</b><span class="chip c-${esc(place(q).split(' ')[0])}">${isTest(q) ? 'TEST ' : ''}${place(q)}</span>${soldChip(q)}</div></button>`; }).join('') || `<p class="empty">${filter === 'All' ? 'No requests yet.' : 'No quotes with this status.'}</p>`}</div>
   <div class="sq-stack" style="margin-top:24px">${infoView()}${settingsView(s)}</div>`;
 }
@@ -177,7 +181,7 @@ function detailView(q) {
   const num = (id, v, ph) => `<input id="${id}" type="number" min="0" step="any" inputmode="decimal" value="${v ?? ''}" placeholder="${ph || '0'}">`;
   return `<button type="button" class="btn sq-back" data-sq-back>← All quotes</button><div class="sq-stack">
   <div class="card"><div class="sq-head"><div><h1>${esc(o.c.name)}</h1><span class="note">${esc(q.no)}, ${new Date(q.date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}</span>${soldChip(q)}</div>${orderOf(q) ? '' : `<label>Status<select id="sqStatus">${STATUSES.map(s => `<option ${s === q.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`}</div>
-    <dl class="sq-facts">${fact('Needed by', need)}${fact('WhatsApp', o.c.phone)}${fact('Email', o.c.email)}${fact('Delivery', o.c.delivery + (o.c.address ? ': ' + o.c.address : ''))}${fact('Note', o.c.notes)}</dl><div id="sqMove"></div></div>
+    <dl class="sq-facts">${fact('Needed by', need)}${fact('WhatsApp', o.c.phone)}${fact('Email', o.c.email)}${fact('Delivery', o.c.delivery + (o.c.address ? ': ' + o.c.address : ''))}${fact('Note', o.c.notes)}</dl><div id="sqValid"></div><div id="sqMove"></div></div>
   ${o.kids.map((k, ki) => { const rows = kidRows(r.cfg, k), big = rows.length ? rows.reduce((a, b) => b[0].w * b[0].h > a[0].w * a[0].h ? b : a)[0] : r.cfg.labels[0]; return `<div class="card sq-kid"><div class="show">${labelSvg(k, big, subjects(k)[0])}</div><div><h3>${esc(k.name)}</h3>
     <dl class="sq-facts">${otherNames(k).map(([w, n]) => fact('Name on: ' + w, n)).join('')}${fact('Theme', k.nameOnly ? 'Only the name, no image' : k.theme || 'Not given, please ask')}${fact('Colour theme', k.colours || 'Not given, please ask')}${fact('Lettering', `${FONTS[k.font][0]} (${FONTS[k.font][1]})`)}${fact('Grade and extra info', k.grade)}${showSubjects(k) ? fact('Subjects', k.subjects) : ''}</dl>
     <table><tr><th>Label</th><th>Size (mm)</th><th>How many</th></tr>${rows.map(([l, n]) => `<tr><td>${esc(l.name)}</td><td>${l.w} × ${l.h}</td><td>${n}</td></tr>`).join('')}${TAGS.filter(t => k.tags[t.id]).map(t => `<tr><td>${esc(t.name)}${(t.id === 'subject' && subTags(k).length ? subLines(k) : [tagText(k, t)]).filter(Boolean).map(x => `<br><small>${esc(x)}</small>`).join('')}</td><td>${/^time/.test(t.id) ? 'Timetable' : 'Tag'}</td><td>${k.tags[t.id]}</td></tr>`).join('')}</table>
@@ -203,6 +207,12 @@ function detailView(q) {
 }
 /* What is still without a price, in words. */
 const todoOf = r => [...(r.noPage ? [r.how === 'bundle' ? 'the bundle' : 'book labels'] : []), ...r.miss.map(t => low(t.name))];
+/* Quoted: until when, or that it is too old. */
+function validBox(q) {
+  const b = $('sqValid'), on = q.status === 'Quoted' && !orderOf(q), old = on && expired(q); b.className = on ? 'sq-move' : '';
+  b.innerHTML = !on ? '' : old ? `<p><span class="chip c-Expired">Expired</span> <span class="sq-warn">This quote was valid until ${dayName(until(q))}.</span></p><div class="acts"><button type="button" class="btn" data-sq-renew>Make it valid for ${VALID} more days</button></div><p class="note">Check the prices first, then send the message again. If the customer said yes in time, just change the status to Accepted.</p>`
+    : `<p class="note">Valid until ${dayName(until(q))}.</p>`;
+}
 /* Accepted: the button that moves it to Web orders. Moved: where it is now. */
 function moveBox(q, r) {
   const o = orderOf(q), todo = todoOf(r), total = Math.round(r.total * 100) / 100, no = esc(q.no);
@@ -232,7 +242,7 @@ function totals(q) {
     $('sqCompare').hidden = r.noPage || r.page == null && r.pages.length > 0;
     $('sqCompare').textContent = `Labels come to ${rand(r.labels)}. By sheet (${sheetNames(r.sheets)}) it would be ${rand(r.bySheet)}` + (Math.abs(d) < 1 ? ', about the same.' : `, so this is ${rand(Math.abs(d))} ${d > 0 ? 'more' : 'less'}.`);
   }
-  const todo = todoOf(r); moveBox(q, r);
+  const todo = todoOf(r); moveBox(q, r); validBox(q);
   $('sqMiss').textContent = todo.length ? `Still to price: ${todo.join(', ')}` : '';
   $('sqMsg').value = q.edit.msg || message(q, r); link(q);
 }
@@ -259,7 +269,8 @@ document.addEventListener('click', async e => {
   else if (ds.sqFilter) { filter = ds.sqFilter; app().render(); }
   else if (ds.sqSheet) openSheet(+ds.sqSheet);
   else if (ds.sqBy) { q.edit.bundle = ds.sqBy === 'bundle'; if (!q.edit.bundle) q.edit.byItem = ds.sqBy === 'item'; q.edit.msg = ''; later(q); const y = scrollY; app().render(); scrollTo(0, y); document.querySelector(`[data-sq-by="${ds.sqBy}"]`).focus({ preventScroll: true }); }
-  else if (b.id === 'sqWa' && q.status === 'New') { q.status = $('sqStatus').value = 'Quoted'; later(q); }
+  else if (b.id === 'sqWa' && /^(New|Quoted)$/.test(q.status) && !orderOf(q)) { q.status = $('sqStatus').value = 'Quoted'; sentNow(q); validBox(q); later(q); }   // sent (again): 7 days from now
+  else if ('sqRenew' in ds) { sentNow(q); validBox(q); later(q); app().toast('Valid until ' + dayName(until(q))); }
   else if (ds.sqCopy) { const box = $(ds.sqCopy); try { await navigator.clipboard.writeText(box.value); app().toast('Copied'); } catch (x) { box.select(); app().toast('Selected, now copy'); } }
   else if ('sqOpen' in ds) saveSettings({ ...data().settings, open: !data().settings.open }, s => s.open ? 'The page is open. The main page section shows within a few minutes.' : 'The page is closed.');
   else if ('sqSaveset' in ds) {
@@ -278,7 +289,7 @@ document.addEventListener('input', e => {
   if (/^sqs-/.test(t.id)) { setCosts(); return; }
   if (!q || !/^sq/.test(t.id)) return;
   const v = t.value === '' ? null : Math.max(0, +t.value || 0), x = q.edit;
-  if (t.id === 'sqStatus') { q.status = t.value; moveBox(q, sums(q)); }
+  if (t.id === 'sqStatus') { if (t.value === 'Quoted' && q.status !== 'Quoted') sentNow(q); q.status = t.value; moveBox(q, sums(q)); validBox(q); }
   else if (t.id === 'sqMsg') { x.msg = t.value; link(q); }
   else {
     if (t.id === 'sqFee') x.fee = v ?? 0;
