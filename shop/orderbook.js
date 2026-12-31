@@ -316,7 +316,7 @@ function range() {
 /* Both kinds of order in one shape, for the sums only. They are never added to one list. */
 const bookRows = () => orders().map(o => ({ no: o.no, name: o.name, what: o.item, kind: o.type || 'Not filled in', status: o.status, printed: o.printed, date: o.date ? +day(o.date) : 0, due: due(o), paid: o.paid || 0, paidAt: o.paidAt ? +day(o.paidAt) : 0 }));
 const webRows = () => { const a = app(); return a.D.orders.filter(o => !a.isTest(o)).map(o => ({ no: o.no, name: o.name, what: o.sheet + (o.qty > 1 ? ' × ' + o.qty : ''), kind: o.sheet, status: a.st(o), printed: o.printed, date: o.date || 0, due: o.due, paid: o.paid, paidAt: o.paid ? o.paidAt || 0 : 0 })); };
-const SRC = { book: { name: 'Aurora Order Book', sub: 'WhatsApp and email orders you type in', kinds: 'What people order', f: 'data-obgo', open: 'data-obopen', tab: 'book', make: 'Paid, to make' }, web: { name: 'Website orders', sub: 'Gang sheets ordered online', kinds: 'Sheet sizes ordered', f: 'data-f', open: 'data-order', tab: 'orders', make: 'Paid, to print' } };
+const SRC = { book: { name: 'Aurora Order Book', sub: 'WhatsApp and email orders you type in', kinds: 'What people order', f: 'data-obgo', open: 'data-obopen', tab: 'book', make: 'Paid, to make' }, web: { name: 'Website orders', sub: 'Gang sheets and accepted school quotes', kinds: 'What people ordered', f: 'data-f', open: 'data-order', tab: 'orders', make: 'Paid, to print' } };
 const NEED = { New: o => o.status === 'New', Waiting: o => o.status === 'Waiting for EFT', Print: o => o.status === 'Paid' && !o.printed, Ready: o => o.status === 'Ready' };
 const inside = (t, [a, b]) => t >= +a && t < +b;
 function side(id, L) {

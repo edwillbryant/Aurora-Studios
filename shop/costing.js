@@ -144,8 +144,11 @@ function stickShow() {
 /* Cost and profit of a gang sheet order. Delivery is left out: the customer pays it and it goes to the courier. */
 function orderCost(o) {
   if (!data() || !num(S().film_p)) return null;
-  const z = sheets().find(x => x.name.toLowerCase() === String(o.sheet).trim().toLowerCase()); if (!z) return null;
-  const cost = costs(S()).metre * z.len * (o.qty || 1), profit = o.due - o.ship - cost;
+  const len = n => sheets().find(x => x.name.toLowerCase() === String(n).trim().toLowerCase())?.len;
+  /* A moved school quote: its gang sheets and A4 pages. Tags and timetables have no cost here, so then it is not known. */
+  const sq = window.SchoolScreen.prints(o.no); if (sq && (sq.tags || sq.pages && !sheetCost(S(), 'paper'))) return null;
+  const film = (sq ? sq.sheets : [o.sheet]).reduce((t, n) => t + (len(n) ?? NaN), 0); if (isNaN(film)) return null;
+  const cost = costs(S()).metre * film * (o.qty || 1) + (sq ? sq.pages * pageCost(S()) : 0), profit = o.due - o.ship - cost;
   return { cost, profit, text: `${rand(cost, 2)} to print, ${profit < 0 ? 'loss' : 'profit'} ${rand(Math.abs(profit), 2)}` };
 }
 

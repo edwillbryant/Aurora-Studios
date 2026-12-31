@@ -30,3 +30,6 @@
 .sqz-bar{display:flex;flex-wrap:wrap;gap:6px}.sqz-bar:empty{display:none}.sqz-bar [aria-pressed=true]{background:var(--wine);color:#fff}
 .sqz-view{flex:1;min-height:0;overflow:auto;background:#7d8785;border-radius:8px;padding:10px;display:flex}.sqz-view svg{margin:auto;flex:none;background:#dfe5e6;box-shadow:0 2px 10px rgba(0,0,0,.4);cursor:zoom-in}.sqz-view.in svg{cursor:zoom-out}
 .sqz-list{font-size:14px;max-height:5.2em;overflow:auto}
+.c-In{background:#dce8f5;color:#1d3f66}
+.sq-move{border-top:1px solid #e3d9c8;margin-top:14px;padding-top:14px}.sq-move p{margin:0 0 8px}.sq-move .acts{margin:0 0 8px}.sq-move :last-child{margin-bottom:0}
+.c-Expired{background:#f4cccc;color:#7a1f1f}
